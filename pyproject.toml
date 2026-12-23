@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "ruff>=0.14"]
 
 [build-system]
 requires = ["uv_build>=0.14.0,<0.15"]
@@ -26,6 +26,13 @@ build-constraint-dependencies = ["packaging==26.4"]
 
 [tool.uv.build-backend]
 module-name = "reef_pipeline"
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "I", "SIM", "UP"]
+ignore = ["E731"] # short named lambdas are fine
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

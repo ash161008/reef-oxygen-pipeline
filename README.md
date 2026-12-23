@@ -52,6 +52,7 @@ This runs everything on a small dataset: 4 stations for 14 days. The tables end 
 |---|---|
 | `make all` | Generate, ingest, build and compare, on the small dataset |
 | `make test` | Run the tests |
+| `make lint` | Check the Python style |
 | `make full` | The same as `make all` with 60 stations for 180 days, in `data/full` |
 | `make clean` | Delete the generated data and tables |
 

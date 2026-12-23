@@ -21,6 +21,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.14.0"
+      - run: make lint
       - run: make test
       - run: make all
       - name: Ingest again, and fail if anything is added

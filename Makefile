@@ -2,7 +2,7 @@
 RUN := uv run --locked
 KEY := truth/expected_accepted_readings.csv
 
-.PHONY: all full test check-rerun clean pipeline
+.PHONY: all full test lint check-rerun clean pipeline
 
 # The whole pipeline on the small dataset: 4 stations, 14 days.
 all:
@@ -14,6 +14,9 @@ full:
 
 test:
 	$(RUN) pytest
+
+lint:
+	$(RUN) ruff check
 
 pipeline: data/$(SIZE)/$(KEY)
 	$(RUN) python -m reef_pipeline.ingest --landing data/$(SIZE)/landing --store data/$(SIZE)/ingested
