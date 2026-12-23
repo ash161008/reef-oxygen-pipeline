@@ -24,5 +24,6 @@ jobs:
       - run: make lint
       - run: make test
       - run: make all
+      - run: make demo
       - name: Ingest again, and fail if anything is added
         run: make check-rerun
