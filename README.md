@@ -50,6 +50,7 @@ make all
 
 This runs everything on a small dataset: 4 stations for 14 days. The tables end up in
 `data/small/warehouse.duckdb`. Running it again reuses the same data and adds nothing.
+`make all TODAY=2025-01-15` runs it as if it were that day, without the comparison.
 
 | Command | What it does |
 |---|---|
@@ -134,7 +135,8 @@ running its tests. What incremental loading does give here is that unaffected ro
 | Full: readings stay clear of the threshold | 240 | 238 | 2 | 0 | 0 |
 | Hard: noisy, close to the threshold | 180 | 171 | 9 | 0 | 45 |
 
-**The full dataset is easy, so its result says little.** On the hard one, about one detected event in
+**The full dataset is easy, so its result says little.** On the hard one, only 62 of the 171 found
+events have the exact start and end, and about one detected event in
 five is false: noise stretches a dip of three to five hours to the six that count as an event. The
 [data model](docs/data-model.md#how-detected-events-compare-with-planted-ones) explains the errors.
 The rule was not adjusted to improve either result.
