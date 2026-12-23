@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 340" role="img" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<title>Low-oxygen event at ST-19, 18 January 2025: 18 hours, 17 of them read below 4 mg/L</title>
+<rect width="760" height="340" fill="#ffffff"/>
+<text x="16.0" y="28.0" fill="#191919" font-size="16" font-weight="600">Low-oxygen event at ST-19, 18 January 2025</text>
+<text x="16.0" y="48.0" fill="#666666" font-size="12" >Hourly oxygen in mg/L, simulated data. The shaded hours are the event as detected.</text>
+<rect x="299.6" y="84" width="188.7" height="212" fill="#257de0" fill-opacity="0.1"/>
+<text x="394.0" y="76.0" fill="#191919" font-size="12" text-anchor="middle">21:00 to 15:00, 18 hours</text>
+<line x1="48.0" y1="296.0" x2="740.0" y2="296.0" stroke="#e7e7e7" />
+<text x="38.0" y="300.0" fill="#666666" font-size="12" text-anchor="end">2</text>
+<text x="38.0" y="229.3" fill="#666666" font-size="12" text-anchor="end">4</text>
+<line x1="48.0" y1="154.7" x2="740.0" y2="154.7" stroke="#e7e7e7" />
+<text x="38.0" y="158.7" fill="#666666" font-size="12" text-anchor="end">6</text>
+<line x1="48.0" y1="84.0" x2="740.0" y2="84.0" stroke="#e7e7e7" />
+<text x="38.0" y="88.0" fill="#666666" font-size="12" text-anchor="end">8</text>
+<line x1="48.0" y1="225.3" x2="740.0" y2="225.3" stroke="#666666" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="52.0" y="241.3" fill="#666666" font-size="12" >Threshold, 4 mg/L</text>
+<line x1="79.5" y1="296.0" x2="79.5" y2="301.0" stroke="#c2c2c2" />
+<text x="79.5" y="316.0" fill="#666666" font-size="12" text-anchor="middle">18 Jan 00:00</text>
+<text x="205.3" y="316.0" fill="#666666" font-size="12" text-anchor="middle">12:00</text>
+<line x1="331.1" y1="296.0" x2="331.1" y2="301.0" stroke="#c2c2c2" />
+<text x="331.1" y="316.0" fill="#666666" font-size="12" text-anchor="middle">19 Jan 00:00</text>
+<text x="456.9" y="316.0" fill="#666666" font-size="12" text-anchor="middle">12:00</text>
+<line x1="582.7" y1="296.0" x2="582.7" y2="301.0" stroke="#c2c2c2" />
+<text x="582.7" y="316.0" fill="#666666" font-size="12" text-anchor="middle">20 Jan 00:00</text>
+<text x="708.5" y="316.0" fill="#666666" font-size="12" text-anchor="middle">12:00</text>
+<path d="M48.0 165.3 L58.5 163.5 L69.0 191.8 L79.5 187.9 L89.9 197.1 L100.4 217.6 L110.9 194.2 L121.4 194.6 L131.9 185.1 L142.4 175.9 L152.8 188.9 L163.3 182.9 L173.8 170.2 L184.3 149.7 L194.8 148.0 L205.3 145.1 L215.8 120.7 L226.2 119.0 L236.7 127.5 L247.2 121.5 L257.7 149.0 L268.2 213.0 L278.7 224.6 L289.2 217.2 L299.6 233.8 L310.1 264.6 L320.6 270.2 L331.1 250.4 L341.6 238.8 L352.1 254.7 L362.5 263.1 L373.0 261.7 L383.5 239.8 L394.0 265.6 L404.5 255.7 L415.0 260.7 L425.5 245.1 L435.9 250.8 L446.4 256.4 L456.9 219.7 L467.4 260.3 L477.9 243.0 L488.4 222.2 L498.8 223.9 L509.3 221.8 L519.8 136.3 L530.3 147.2 L540.8 145.8 L551.3 160.3 L561.8 163.1 L572.2 199.9 L582.7 195.7 L593.2 187.5 L603.7 208.7 L614.2 201.3 L624.7 190.0 L635.2 191.8 L645.6 191.1 L656.1 181.5 L666.6 173.0 L677.1 166.7 L687.6 162.4 L698.1 143.4 L708.5 133.1 L719.0 123.2 L729.5 107.7 L740.0 108.0" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>
