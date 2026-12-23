@@ -10,6 +10,7 @@ One CSV file is a full snapshot of one station's UTC day.
 # revision: 1
 # produced_at: 2025-01-02T00:05:00Z
 # delivery_id: D000001
+# row_count: 2
 measured_at,oxygen_mg_l,temperature_c,salinity_psu,nitrate_umol_l
 2025-01-01T00:00:00Z,6.31,26.80,35.02,0.512
 2025-01-01T01:00:00Z,6.05,26.71,35.01,
@@ -17,6 +18,10 @@ measured_at,oxygen_mg_l,temperature_c,salinity_psu,nitrate_umol_l
 
 Files land in a folder named after the day they arrived: `arrived=2025-01-02/D000001.csv`.
 Original files are never changed.
+
+All six metadata lines are required. `row_count` is the number of reading rows, so a withdrawal
+says `0`. Every file must end with a newline. A file that fails either check is rejected, which
+means a file cut off at any point is caught.
 
 ## Measurements
 
@@ -48,10 +53,29 @@ threshold is a choice made for invented data, not a scientific limit.
 
 Every delivery is recorded in the manifest, with a reason if it was not accepted.
 
-A rejected revision number can be used again by a corrected file.
+## Reusing a revision number or delivery ID
 
-## Known gap
+- **After a rejection: yes.** A fixed file can use the same revision number and delivery ID as its
+  rejected version, because a rejected file reserves nothing. It must arrive as a new file, not
+  overwrite the rejected one. The manifest then has two rows for that delivery ID, only one of
+  them accepted.
+- **After acceptance: no.** A correction needs a higher revision and a new delivery ID.
+- **An exact resend is fine.** It keeps its delivery ID and is recorded as a duplicate.
 
-A file cut off exactly at the end of a line looks like a file with missing hours. If it is cut
-right after the column header, it looks like a withdrawal. A `row_count` metadata line would
-close this gap.
+## When arrival order matters
+
+Files load by arrival date, then by file name. These are the only cases where a different order
+gives a different result:
+
+| Case | What depends on order | Affects the final readings? |
+|---|---|---|
+| 1. Two files share a station, date and revision, but their readings differ | The first is accepted and the second rejected | Yes |
+| 2. Two different deliveries share a delivery ID | The first is accepted and the second rejected | Yes |
+| 3. Two files have the same station, date, revision and readings, but different delivery IDs | Which delivery ID is stored; the other file is the duplicate | No |
+| 4. An older revision arrives after a newer one | The `newest_when_loaded` flag in the manifest | No |
+
+Cases 1 and 2 are sender mistakes. Both leave a rejected row in the manifest with the reason, so
+they can be found and fixed. For case 4, find the newest revision by comparing revision numbers
+of accepted deliveries in the manifest, not by using the flag.
+
+Batch numbers and load times also differ between runs, but they only describe the loading.

@@ -152,6 +152,7 @@ class _Deliveries:
             f"# revision: {revision}",
             f"# produced_at: {measured_on + timedelta(days=produced)}T00:05:00Z",
             f"# delivery_id: {delivery_id}",
+            f"# row_count: {len(rows)}",
             ",".join(CSV_COLUMNS),
             *(",".join((f"{measured_on}T{hour:02d}:00:00Z", *values)) for hour, values in rows),
         ]

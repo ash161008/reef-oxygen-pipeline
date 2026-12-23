@@ -15,6 +15,7 @@ PATTERNS = {
     "revision": re.compile(r"[1-9][0-9]{0,8}"),
     "produced_at": re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z"),
     "delivery_id": re.compile(r"[A-Za-z0-9-]{1,64}"),
+    "row_count": re.compile(r"[0-9]{1,4}"),
 }
 ON_THE_HOUR = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:00:00Z")
 
@@ -30,7 +31,8 @@ class Delivery:
     revision: int | None = None
     produced_at: datetime | None = None
     delivery_id: str | None = None
-    rows_in_file: int | None = None
+    row_count: int | None = None  # rows the sender says the file has
+    rows_in_file: int | None = None  # rows actually found
     # One (measured_at, oxygen, temperature, salinity, nitrate) tuple per hour, in time order.
     rows: list[tuple] = field(default_factory=list)
     readings_sha256: str | None = None
@@ -53,7 +55,7 @@ def _parse(raw: bytes, delivery: Delivery) -> None:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         raise InvalidDelivery("not UTF-8 text") from None
-    # A file cut off mid-line could otherwise pass with a shortened number.
+    # Together with row_count, this catches a file cut off at any point.
     if not text.endswith("\n"):
         raise InvalidDelivery("last line is incomplete")
     lines = text.replace("\r\n", "\n").split("\n")[:-1]
@@ -67,6 +69,8 @@ def _parse(raw: bytes, delivery: Delivery) -> None:
     if not body or body[0] != ",".join(CSV_COLUMNS):
         raise InvalidDelivery("missing or unexpected column header")
     delivery.rows_in_file = len(body) - 1
+    if delivery.rows_in_file != delivery.row_count:
+        raise InvalidDelivery(f"row_count is {delivery.row_count} but the file has {delivery.rows_in_file} rows")
 
     rows = {}
     for number, line in enumerate(body[1:], start=metadata_lines + 2):
@@ -95,6 +99,7 @@ def _read_metadata(lines: list[str], delivery: Delivery) -> None:
         "revision": int,
         "produced_at": _utc,
         "delivery_id": str,
+        "row_count": int,
     }
     for key in METADATA_KEYS:
         if key not in found:

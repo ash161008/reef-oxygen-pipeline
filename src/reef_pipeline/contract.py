@@ -24,7 +24,7 @@ MEASUREMENTS = (
     Measurement("nitrate_umol_l", "umol/L", 5, 3, Decimal("0"), Decimal("50")),
 )
 
-METADATA_KEYS = ("station_id", "measurement_date", "revision", "produced_at", "delivery_id")
+METADATA_KEYS = ("station_id", "measurement_date", "revision", "produced_at", "delivery_id", "row_count")
 CSV_COLUMNS = ("measured_at", *(m.column for m in MEASUREMENTS))
 
 UTC_TIME = pa.timestamp("us", tz="UTC")

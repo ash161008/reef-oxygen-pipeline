@@ -60,13 +60,44 @@ def test_threshold_is_exact(oxygen, is_low):
     (delivery_text(day="2025-02-30"), "invalid measurement_date"),
     (delivery_text().replace("# revision: 1\n", ""), "metadata missing: revision"),
     (delivery_text().replace("oxygen_mg_l", "oxygen"), "column header"),
-    (delivery_text()[:-3], "incomplete"),
+    (delivery_text().replace("# row_count: 24\n", ""), "metadata missing: row_count"),
+    (delivery_text().replace("row_count: 24", "row_count: 23"), "row_count is 23 but the file has 24 rows"),
+    (delivery_text().replace("row_count: 24", "row_count: all"), "invalid row_count"),
     ("", "incomplete"),
 ])
 def test_bad_file_is_rejected_with_a_reason(text, reason):
     delivery = parse(text)
     assert reason in delivery.error
     assert delivery.rows == []
+
+
+def test_file_cut_at_a_line_end_is_rejected():
+    text = delivery_text()
+    cut = text[: text.index("2025-01-01T20:00:00Z")]
+    assert cut.endswith("\n")
+    assert parse(cut).error == "row_count is 24 but the file has 20 rows"
+
+
+def test_file_cut_right_after_the_header_is_not_a_withdrawal():
+    text = delivery_text()
+    cut = text[: text.index("2025-01-01T00:00:00Z")]
+    assert parse(cut).error == "row_count is 24 but the file has 0 rows"
+
+
+def test_file_cut_inside_the_last_value_is_rejected():
+    cut = delivery_text()[:-2]
+    assert cut.endswith(",0.50")  # still looks like a valid number
+    assert parse(cut).error == "last line is incomplete"
+
+
+@pytest.mark.parametrize("text", [
+    delivery_text(),
+    delivery_text(hours=[]),
+    delivery_text(hours=[0, 1]).replace("\n", "\r\n"),
+])
+def test_file_cut_at_any_point_is_rejected(text):
+    assert parse(text).error is None
+    assert [length for length in range(len(text)) if parse(text[:length]).error is None] == []
 
 
 def test_rejected_file_keeps_readable_metadata():

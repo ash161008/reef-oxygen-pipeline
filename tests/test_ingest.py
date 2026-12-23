@@ -1,12 +1,15 @@
 import os
+from collections import Counter
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from itertools import permutations
 
 import pytest
 from helpers import GOOD, delivery_text, land
 
 from reef_pipeline.contract import MANIFEST_SCHEMA, MEASUREMENTS, READINGS_SCHEMA
-from reef_pipeline.ingest import ingest
+from reef_pipeline.delivery import parse_delivery
+from reef_pipeline.ingest import Accepted, ingest
 from reef_pipeline.store import Store
 
 CHANGED = ("5.50", *GOOD[1:])
@@ -112,10 +115,93 @@ def test_withdrawal_is_accepted_with_no_rows(landing, store):
     assert (entry["revision"], entry["rows_stored"], entry["newest_when_loaded"]) == (2, 0, True)
 
 
-def test_delivery_id_cannot_be_reused(landing, store):
-    land(landing, "2025-01-02", "a", delivery_text())
-    land(landing, "2025-01-03", "b", delivery_text(day="2025-01-02"))
+def test_fixed_file_can_reuse_the_delivery_id_of_its_rejected_version(landing, store):
+    land(landing, "2025-01-02", "D1", delivery_text(values=("ERR", *GOOD[1:])))
+    land(landing, "2025-01-03", "D1", delivery_text())
+    assert ingest(landing, store) == {"rejected": 1, "accepted": 1}
+    # The manifest now has two rows for D1, so later stages must keep only the accepted one.
+    assert [(r["delivery_id"], r["status"]) for r in manifest(store)] == [("D1", "rejected"), ("D1", "accepted")]
+    assert store.read_readings().num_rows == 24
+
+
+def test_accepted_delivery_id_cannot_be_used_for_a_correction(landing, store):
+    land(landing, "2025-01-02", "D1", delivery_text())
+    land(landing, "2025-01-03", "D1", delivery_text(revision=2, values=CHANGED))
     assert ingest(landing, store) == {"accepted": 1, "rejected": 1}
+    assert "delivery ID already used" in manifest(store)[-1]["reason"]
+
+
+# Order-dependent cases: docs/data-contract.md lists the same four, in the same order.
+
+
+def load_in_order(tmp_path, *texts):
+    """Load the files in the order given, then in reverse. Returns both stores."""
+    stores = []
+    for name, ordered in (("forward", texts), ("reverse", texts[::-1])):
+        for number, text in enumerate(ordered):
+            land(tmp_path / name, f"2025-01-{number + 2:02d}", "file", text)
+        stores.append(Store(tmp_path / f"{name}-ingested"))
+        ingest(tmp_path / name, stores[-1])
+    return stores
+
+
+def accepted_values(store, *columns):
+    return {tuple(r[c] for c in columns) for r in manifest(store) if r["status"] == "accepted"}
+
+
+@pytest.mark.parametrize("other", [{"values": CHANGED}, {"hours": []}])
+def test_order_case_1_same_revision_with_different_readings(tmp_path, other):
+    first, second = delivery_text(), delivery_text(delivery_id="D2", **other)
+    forward, reverse = load_in_order(tmp_path, first, second)
+    assert accepted_values(forward, "delivery_id") == {("D1",)}
+    assert accepted_values(reverse, "delivery_id") == {("D2",)}
+
+
+@pytest.mark.parametrize("other", [{"day": "2025-01-05"}, {"revision": 2, "values": CHANGED}])
+def test_order_case_2_delivery_id_shared_by_different_deliveries(tmp_path, other):
+    forward, reverse = load_in_order(tmp_path, delivery_text(), delivery_text(**other))
+    key = ("measurement_date", "revision")
+    assert len(accepted_values(forward, *key)) == len(accepted_values(reverse, *key)) == 1
+    assert accepted_values(forward, *key) != accepted_values(reverse, *key)
+
+
+def test_order_case_3_same_readings_under_two_delivery_ids(tmp_path):
+    forward, reverse = load_in_order(tmp_path, delivery_text(), delivery_text(delivery_id="D2"))
+    assert set(forward.read_readings()["delivery_id"].to_pylist()) == {"D1"}
+    assert set(reverse.read_readings()["delivery_id"].to_pylist()) == {"D2"}
+    readings = [s.read_readings().drop_columns("delivery_id") for s in (forward, reverse)]
+    assert readings[0].equals(readings[1])
+
+
+def test_order_case_4_newest_when_loaded(tmp_path):
+    revisions = delivery_text(), delivery_text(revision=2, delivery_id="D2", values=CHANGED)
+    forward, reverse = load_in_order(tmp_path, *revisions)
+    assert accepted_values(forward, "revision", "newest_when_loaded") == {(1, True), (2, True)}
+    assert accepted_values(reverse, "revision", "newest_when_loaded") == {(1, False), (2, True)}
+    assert stored(forward) == stored(reverse)
+
+
+def test_nothing_else_depends_on_order():
+    """Every arrival order of a mixed set of files, with none of the four cases, agrees."""
+    texts = [
+        delivery_text(),
+        delivery_text(),  # exact resend
+        delivery_text(revision=2, delivery_id="D2", values=CHANGED),
+        delivery_text(revision=3, delivery_id="D3", hours=[]),  # withdrawal
+        delivery_text(revision=4, delivery_id="D4", values=("ERR", *GOOD[1:])),  # invalid
+        delivery_text(revision=4, delivery_id="D4", hours=[0, 1]),  # its fixed version, same ID
+        delivery_text(day="2025-01-02", delivery_id="D5"),
+    ]
+    deliveries = [parse_delivery(text.encode()) for text in texts]
+    outcomes = set()
+    for order in permutations(deliveries):
+        accepted = Accepted(MANIFEST_SCHEMA.empty_table())
+        statuses = Counter(accepted.judge(delivery)[0] for delivery in order)
+        revisions = {(key, revision, readings) for key, known in accepted.revisions.items()
+                     for revision, readings in known.items()}
+        outcomes.add((frozenset(statuses.items()), frozenset(revisions), frozenset(accepted.delivery_ids)))
+    assert len(outcomes) == 1
+    assert dict(next(iter(outcomes))[0]) == {"accepted": 5, "duplicate": 1, "rejected": 1}
 
 
 def test_partitions_follow_the_measurement_month(landing, store):
