@@ -64,6 +64,9 @@ threshold is a choice made for invented data, not a scientific limit.
 | A revision already accepted, with the same readings | Duplicate. Skipped. |
 | A revision already accepted, with different readings | Rejected. The first one stays. |
 | Any invalid value | The whole file is rejected. Earlier accepted revisions stay. |
+| A station that is not on the list | Rejected. |
+| A day outside that station's dates | Rejected. |
+| A day that had not finished when the file arrived | Rejected. |
 
 Every delivery is recorded in the manifest, with a reason if it was not accepted.
 
@@ -73,8 +76,13 @@ Every delivery is recorded in the manifest, with a reason if it was not accepted
 metres, and first and last date. It is the only source for which stations and dates are expected,
 so a day that was never sent can be recognised.
 
-Ingestion does not check the list. A reading from a station that is not on it is stored, and then
-fails a test when the tables are built.
+Ingestion needs the list, and stops before loading anything if it is missing or broken. A misplaced
+file is rejected on its own, so it does not hold up the others. Days and arrival dates are in UTC. A day
+that is not over by the computer's clock is rejected too, whatever the arrival folder says.
+
+A file is judged once. After adding a station or changing its dates, send the rejected files again as
+new files. Taking a station off the list, or shortening its dates, does not undo what was accepted: the
+next build then fails a test.
 
 ## Reusing a revision number or delivery ID
 

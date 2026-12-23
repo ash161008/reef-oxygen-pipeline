@@ -23,6 +23,14 @@ def delivery_text(day="2025-01-01", revision=1, delivery_id="D1", hours=range(24
     return "\n".join(lines) + "\n"
 
 
+def write_stations(data: Path, *stations: str, first="2025-01-01", last="2025-12-31") -> None:
+    """The station list, next to the landing folder. The same dates for every station."""
+    path = data / "reference/stations.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows = [f"{station},Test {station},Lagoon,5,{first},{last}" for station in stations]
+    path.write_text("\n".join(["station_id,station_name,zone,depth_m,first_date,last_date", *rows]) + "\n")
+
+
 def land(landing: Path, arrived: str, name: str, text: str) -> Path:
     path = landing / f"arrived={arrived}" / f"{name}.csv"
     path.parent.mkdir(parents=True, exist_ok=True)

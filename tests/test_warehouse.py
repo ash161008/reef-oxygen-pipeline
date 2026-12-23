@@ -190,7 +190,8 @@ def test_choosing_the_revision_from_readings_is_caught(warehouses):
         assert compare_hourly(connection, mistake.data)[1:] == (0, 24)  # one withdrawn day came back
 
 
-def test_reading_from_an_unlisted_station_fails(warehouses):
+def test_station_removed_from_the_list_after_loading_fails(warehouses):
+    """Ingestion rejects unlisted stations, so this needs the list to change afterwards."""
     unlisted = warehouses["unlisted"]
     assert not unlisted.succeeded
     assert "reading_station_is_on_station_list" in unlisted.failed_tests

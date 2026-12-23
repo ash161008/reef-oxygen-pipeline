@@ -117,5 +117,23 @@ def test_cut_off_file_keeps_its_complete_metadata_lines():
     )
 
 
+@pytest.mark.parametrize(("old", "new", "reason"), [
+    ("# row_count", "# comment: test\n# row_count", "unexpected metadata line"),
+    ("# revision: 1", "# revision: 1\n# revision: 2", "metadata repeated: revision"),
+    ("# station_id", "# comment\n# station_id", "unexpected metadata line"),
+])
+def test_station_and_date_survive_a_problem_in_another_line(old, new, reason):
+    delivery = parse(delivery_text().replace(old, new))
+    assert reason in delivery.error
+    assert (delivery.station_id, str(delivery.measurement_date)) == ("ST-01", "2025-01-01")
+
+
+def test_station_given_twice_is_not_guessed():
+    delivery = parse(delivery_text().replace("# station_id: ST-01", "# station_id: ST-01\n# station_id: ST-02"))
+    assert delivery.error == "metadata repeated: station_id"
+    assert delivery.station_id is None
+    assert str(delivery.measurement_date) == "2025-01-01"
+
+
 def test_unreadable_bytes_are_rejected():
     assert parse_delivery(b"\xff\xfe\n").error == "not UTF-8 text"

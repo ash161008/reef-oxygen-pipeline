@@ -1,11 +1,11 @@
 import os
 from collections import Counter
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from itertools import permutations
 
 import pytest
-from helpers import GOOD, delivery_text, land
+from helpers import GOOD, delivery_text, land, write_stations
 
 from reef_pipeline.contract import MANIFEST_SCHEMA, MEASUREMENTS, READINGS_SCHEMA
 from reef_pipeline.delivery import parse_delivery
@@ -13,6 +13,11 @@ from reef_pipeline.ingest import Accepted, ingest
 from reef_pipeline.store import Store
 
 CHANGED = ("5.50", *GOOD[1:])
+
+
+@pytest.fixture(autouse=True)
+def station_list(tmp_path):
+    write_stations(tmp_path, "ST-01")
 
 
 @pytest.fixture
@@ -131,6 +136,66 @@ def test_accepted_delivery_id_cannot_be_used_for_a_correction(landing, store):
     assert "delivery ID already used" in manifest(store)[-1]["reason"]
 
 
+MISPLACED = {
+    "unknown station": ("2025-02-02", {"station": "ST-99"}, "station is not on the station list: ST-99"),
+    "before the station's dates": ("2025-02-02", {"day": "2025-01-09"}, "outside the dates of ST-01"),
+    "after the station's dates": ("2025-02-02", {"day": "2025-01-21"}, "outside the dates of ST-01"),
+    "day not over": ("2025-01-12", {"day": "2025-01-12"}, "2025-01-12 had not finished"),
+    "day not begun": ("2025-01-12", {"day": "2025-01-13"}, "2025-01-13 had not finished"),
+}
+
+
+@pytest.mark.parametrize(("arrived", "changes", "reason"), MISPLACED.values(), ids=MISPLACED)
+def test_misplaced_file_is_rejected_and_the_others_load(tmp_path, landing, store, arrived, changes, reason):
+    write_stations(tmp_path, "ST-01", first="2025-01-10", last="2025-01-20")
+    land(landing, arrived, "bad", delivery_text(delivery_id="bad", **{"day": "2025-01-10"} | changes))
+    land(landing, "2025-01-11", "first-day", delivery_text(day="2025-01-10", delivery_id="first-day"))
+    land(landing, "2025-01-21", "last-day", delivery_text(day="2025-01-20", delivery_id="last-day"))
+    assert ingest(landing, store) == {"accepted": 2, "rejected": 1}
+    entry = next(row for row in manifest(store) if row["delivery_id"] == "bad")
+    assert reason in entry["reason"]
+    assert (entry["status"], entry["rows_stored"]) == ("rejected", 0)
+    assert set(store.read_readings()["delivery_id"].to_pylist()) == {"first-day", "last-day"}
+
+
+def test_day_that_is_not_over_by_the_clock_is_rejected(tmp_path, landing, store):
+    """Otherwise a folder dated in the future could take the place of a day's real file."""
+    tomorrow = datetime.now(UTC).date() + timedelta(days=1)
+    write_stations(tmp_path, "ST-01", last="2099-12-31")
+    land(landing, "2099-01-01", "D1", delivery_text(day=str(tomorrow)))
+    assert ingest(landing, store) == {"rejected": 1}
+
+
+def test_rejected_file_is_accepted_when_sent_again_after_a_fix(tmp_path, landing, store):
+    unknown = delivery_text(station="ST-02", delivery_id="unknown")
+    early = delivery_text(day="2025-01-05", delivery_id="early", hours=range(12))
+    land(landing, "2025-01-05", "unknown", unknown)
+    land(landing, "2025-01-05", "early", early)
+    assert ingest(landing, store) == {"rejected": 2}
+
+    write_stations(tmp_path, "ST-01", "ST-02")
+    assert not ingest(landing, store)  # the old files are not judged again
+    land(landing, "2025-01-06", "unknown", unknown)
+    land(landing, "2025-01-06", "early", delivery_text(day="2025-01-05", delivery_id="early"))
+    assert ingest(landing, store) == {"accepted": 2}
+    assert store.read_readings().num_rows == 48
+
+
+@pytest.mark.parametrize("change", [
+    lambda path: path.unlink(),
+    lambda path: path.write_text(path.read_text() * 2),
+    lambda path: path.write_text(path.read_text().replace("2025-12-31", "soon")),
+    lambda path: path.write_text(path.read_text().replace("station_id", "name")),
+], ids=["missing", "station twice", "bad date", "no station column"])
+def test_unusable_station_list_stops_before_loading(tmp_path, landing, store, change):
+    """Rejecting every file because of a broken list would be worse than stopping."""
+    land(landing, "2025-01-02", "D1", delivery_text())
+    change(tmp_path / "reference/stations.csv")
+    with pytest.raises((FileNotFoundError, ValueError), match="Nothing was loaded"):
+        ingest(landing, store)
+    assert not store.root.exists()
+
+
 # Order-dependent cases: docs/data-contract.md lists the same four, in the same order.
 
 
@@ -139,7 +204,7 @@ def load_in_order(tmp_path, *texts):
     stores = []
     for name, ordered in (("forward", texts), ("reverse", texts[::-1])):
         for number, text in enumerate(ordered):
-            land(tmp_path / name, f"2025-01-{number + 2:02d}", "file", text)
+            land(tmp_path / name, f"2025-02-{number + 2:02d}", "file", text)
         stores.append(Store(tmp_path / f"{name}-ingested"))
         ingest(tmp_path / name, stores[-1])
     return stores

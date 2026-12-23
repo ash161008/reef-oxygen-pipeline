@@ -87,15 +87,19 @@ def _parse(raw: bytes, delivery: Delivery) -> None:
 
 
 def _read_metadata(lines: list[str], delivery: Delivery) -> None:
-    found = {}
+    """Keep every value that can be read, then report the first problem."""
+    problems = []
+    found, repeated = {}, set()
     for line in lines:
         key, separator, value = line[1:].partition(":")
         key, value = key.strip(), value.strip()
         if not separator or key not in METADATA_KEYS:
-            raise InvalidDelivery(f"unexpected metadata line: {line[:80]}")
-        if key in found:
-            raise InvalidDelivery(f"metadata repeated: {key}")
-        found[key] = value
+            problems.append(f"unexpected metadata line: {line[:80]}")
+        elif key in found:
+            problems.append(f"metadata repeated: {key}")
+            repeated.add(key)  # there is no telling which value is right
+        else:
+            found[key] = value
 
     readers = {
         "station_id": str,
@@ -107,13 +111,16 @@ def _read_metadata(lines: list[str], delivery: Delivery) -> None:
     }
     for key in METADATA_KEYS:
         if key not in found:
-            raise InvalidDelivery(f"metadata missing: {key}")
-        if not PATTERNS[key].fullmatch(found[key]):
-            raise InvalidDelivery(f"invalid {key}: {found[key][:80]}")
-        try:
-            setattr(delivery, key, readers[key](found[key]))
-        except ValueError:
-            raise InvalidDelivery(f"invalid {key}: {found[key][:80]}") from None
+            problems.append(f"metadata missing: {key}")
+        elif key not in repeated:
+            try:
+                if not PATTERNS[key].fullmatch(found[key]):
+                    raise ValueError
+                setattr(delivery, key, readers[key](found[key]))
+            except ValueError:
+                problems.append(f"invalid {key}: {found[key][:80]}")
+    if problems:
+        raise InvalidDelivery(problems[0])
 
 
 def _read_row(line: str, number: int, day: date) -> tuple:
