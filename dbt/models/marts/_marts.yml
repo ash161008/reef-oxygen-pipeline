@@ -94,3 +94,48 @@ models:
       - name: low_oxygen_hours
         description: Hours seen to be low. Zero can also mean there was no oxygen data.
 
+  - name: fct_oxygen_events
+    description: One row per low-oxygen event at one station.
+    columns:
+      - name: event_id
+        description: Station and start hour.
+        data_tests: [unique, not_null]
+      - name: station_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_station')
+                field: station_id
+      - name: start_date
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_day
+      - name: status
+        description: >
+          ended: oxygen recovered. end_unknown: too many hours are missing to know when it ended.
+          active: neither had happened by the last expected hour.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["active", "ended", "end_unknown"]
+      - name: started_at_utc
+        description: The first low hour.
+      - name: start_confirmed_at_utc
+        description: The low hour that made it an event.
+      - name: ended_at_utc
+        description: The first high hour of the recovery. Null unless the status is ended.
+      - name: end_confirmed_at_utc
+        description: The high hour that confirmed the recovery.
+      - name: last_reading_at_utc
+        description: The last hour of the event with an oxygen value.
+      - name: low_hours
+        description: Hours seen to be low.
+      - name: missing_hours
+        description: Hours with no oxygen value, up to the end or, without a known end, the last reading.
+      - name: min_oxygen_mg_l
+        description: Lowest oxygen seen during the event.
