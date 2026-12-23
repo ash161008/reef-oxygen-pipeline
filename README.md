@@ -32,7 +32,7 @@ flowchart LR
    nothing, and an interrupted load recovers on the next run.
 2. **dbt** picks the current version of each day, then builds station and date dimensions, hourly and
    daily tables, and a table of low-oxygen events. The hourly and daily tables only update the days
-   that new files affect. The [data model](docs/data-model.md) explains them.
+   affected by new files or by a changed threshold. The [data model](docs/data-model.md) explains them.
 3. **The run report** says what changed: files, days and events, and which stations sent nothing. It
    stops with an error if the counts do not add up.
 4. **The comparison** checks the finished tables against the answer key.
@@ -50,7 +50,7 @@ make all
 
 This runs everything on a small dataset: 4 stations for 14 days. The tables end up in
 `data/small/warehouse.duckdb`. Running it again reuses the same data and adds nothing.
-`make all TODAY=2025-01-15` runs it as if it were that day, without the comparison.
+To see the tables grow one day at a time, use `make replay`.
 
 | Command | What it does |
 |---|---|
@@ -63,7 +63,7 @@ This runs everything on a small dataset: 4 stations for 14 days. The tables end 
 | `make full` | The same as `make all` with 60 stations for 180 days, in `data/full` |
 | `make benchmark` | Time an incremental update against a full rebuild |
 | `make hard` | The same with noisy data close to the threshold, in `data/hard` |
-| `make clean` | Delete the generated data and tables |
+| `make clean` | Delete the generated folders and tables, including any files you put inside those folders |
 
 ## Results
 
@@ -141,7 +141,8 @@ five is false: noise stretches a dip of three to five hours to the six that coun
 [data model](docs/data-model.md#how-detected-events-compare-with-planted-ones) explains the errors.
 The rule was not adjusted to improve either result.
 
-The threshold and the event rule are choices made for invented data, not scientific limits.
+The threshold and the event rule are choices made for invented data, not scientific limits. The
+comparison and the chart assume the default threshold of 4.00 mg/L.
 
 ## Status
 

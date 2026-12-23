@@ -2,6 +2,7 @@
 
 The pipeline itself never reads the truth folder. This only reports what it finds: it does not
 change the event rule, and a missed event is not an error. Hourly readings that do not match are.
+The planted events assume a threshold of 4.00 mg/L, so it says little about tables built with another.
 """
 
 import argparse

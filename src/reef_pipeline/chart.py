@@ -9,7 +9,7 @@ from .evaluate import connect
 WIDTH, HEIGHT = 760, 340
 LEFT, RIGHT, TOP, BOTTOM = 48, 740, 84, 296
 LOWEST, HIGHEST = 2, 8  # mg/L on the axis
-THRESHOLD = 4
+THRESHOLD = 4  # fixed: the chart does not follow low_oxygen_mg_l in dbt/dbt_project.yml
 HOURS_AROUND = 24
 BLUE, INK, GREY, GRID = "#257de0", "#191919", "#666666", "#e7e7e7"
 

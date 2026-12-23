@@ -7,15 +7,17 @@ they recorded.
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, datetime
 
 import duckdb
 import pytest
 from helpers import GOOD, delivery_text, land, write_stations
 
 from reef_pipeline.evaluate import connect
+from reef_pipeline.ingest import ingest
 from reef_pipeline.replay import daily_run, dbt_build
 from reef_pipeline.report import report
+from reef_pipeline.store import Store
 
 LOW = ("3.90", *GOOD[1:])
 
@@ -60,31 +62,37 @@ def bad_files(data):
 
 
 def future_folder(data):
-    """Without a date given, the real one is used. No folder from 2099 has arrived yet."""
+    """No folder from 2099 has arrived yet: not its new day, nor its correction of an old one."""
     write_stations(data, "ST-01")
     send(data, "2025-01-02", "D1")
     send(data, "2099-01-01", "D3", day="2025-01-03")
+    send(data, "2099-01-01", "correction", revision=2, hours=[])
     yield "report", daily_run(data)
     yield "status", statuses(data)
-    yield "hourly", query(data, "select distinct delivery_id from fct_environment_hourly")
-    send(data, "2025-01-04", "D2", day="2025-01-02")
+    yield "hourly", query(data, "select delivery_id, count(*) from fct_environment_hourly group by all")
+    send(data, "2025-01-04", "D3", day="2025-01-03")  # the same file, in the right folder
     yield "caught up", daily_run(data)
     yield "final status", statuses(data)
 
 
-def given_date(data):
+def silence(data):
+    """The date is only given to the report. The tables always use the real one."""
     write_stations(data, "ST-01", "ST-02")
+
+    def reported_on(day):
+        daily_run(data)
+        return report(data, today=date(2025, 1, day))
+
     send(data, "2025-01-02", "D1")
-    send(data, "2025-01-06", "D5", day="2025-01-05")
-    yield "2nd", daily_run(data, today=date(2025, 1, 2))
-    yield "status", statuses(data)
-    yield "3rd", daily_run(data, today=date(2025, 1, 3))
+    yield "2nd", reported_on(2)
+    yield "3rd", reported_on(3)
     land(data / "landing", "2025-01-04", "junk", "junk\n")
     send(data, "2025-01-04", "unknown", station="ST-99")
-    yield "4th", daily_run(data, today=date(2025, 1, 4))
+    yield "4th", reported_on(4)
     send(data, "2025-01-05", "bad", day="2025-01-04", values=("ERR", *GOOD[1:]))
-    yield "5th", daily_run(data, today=date(2025, 1, 5))
-    yield "6th", daily_run(data, today=date(2025, 1, 6))
+    yield "5th", reported_on(5)
+    send(data, "2025-01-06", "D5", day="2025-01-05")
+    yield "6th", reported_on(6)
     yield "no date", daily_run(data)
 
 
@@ -175,7 +183,7 @@ DISAGREEMENTS = ("low_oxygen_hours", "valid_oxygen_hours", "min_oxygen_mg_l")
 SCENARIOS = {
     "bad files": bad_files,
     "future folder": future_folder,
-    "given date": given_date,
+    "silence": silence,
     "threshold": threshold,
     "failed builds": failed_builds,
     "withdrawn first": empty_start({"hours": []}),
@@ -228,25 +236,41 @@ def test_file_sent_again_after_its_station_is_added_is_used(runs):
 def test_folder_dated_in_the_future_does_not_move_the_expected_dates(runs):
     steps = runs("future folder")
     assert steps["status"] == {("ST-01", "2025-01-01"): "received"}
-    assert steps["report"].files == {"accepted": 2}
     assert steps["report"].quiet == []
 
 
-def test_delivery_for_a_later_day_waits_until_the_day_is_expected(runs):
+def test_arrivals_dated_in_the_future_are_ignored(runs):
+    """This includes a correction of a day that is already in the tables."""
     steps = runs("future folder")
-    assert steps["report"].waiting == 1
-    assert steps["hourly"] == [("D1",)]
-    assert list(steps["final status"].values()) == ["received"] * 3
+    assert steps["report"].files == {"accepted": 1}
+    assert steps["hourly"] == [("D1", 24)]
 
 
-def test_given_date_limits_the_expected_dates(runs):
-    steps = runs("given date")
-    assert set(steps["status"]) == {("ST-01", "2025-01-01"), ("ST-02", "2025-01-01")}
-    assert steps["6th"].days.now == 2 * 5
+def test_file_from_a_folder_dated_in_the_future_loads_from_the_right_one(runs):
+    steps = runs("future folder")
+    assert steps["caught up"].files == {"accepted": 1}
+    assert [status for _, status in sorted(steps["final status"].items())] == ["received", "never_sent", "received"]
+
+
+def test_no_days_are_expected_before_anything_has_arrived(tmp_path, monkeypatch):
+    """The only file was loaded while the clock was wrong. By the real date, nothing has arrived."""
+    class WrongClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2099, 1, 2, tzinfo=tz)
+
+    write_stations(tmp_path, "ST-01", "ST-02")
+    send(tmp_path, "2099-01-01", "D1")
+    with monkeypatch.context() as patch:
+        patch.setattr("reef_pipeline.ingest.datetime", WrongClock)
+        assert ingest(tmp_path / "landing", Store(tmp_path / "ingested")) == {"accepted": 1}
+    dbt_build(tmp_path)
+    result = report(tmp_path)
+    assert (result.days.now, result.quiet) == (0, [])
 
 
 def test_warning_when_no_station_has_sent_anything(runs):
-    steps = runs("given date")
+    steps = runs("silence")
     assert steps["2nd"].warning is None
     assert steps["3rd"].warning == "no station has sent anything on 2025-01-03. Last file: 2025-01-02"
     assert "Warning: no station" in str(steps["3rd"])

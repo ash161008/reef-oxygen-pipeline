@@ -61,7 +61,6 @@ class Report:
     files: Counter  # new files by status
     rejected: list[str]
     not_used: int  # accepted, but not the newest revision of its day
-    waiting: int  # accepted, but its day is not expected yet
     days: Changes
     events: Changes
     quiet: list[tuple[str, int]]
@@ -75,7 +74,6 @@ class Report:
             f" + {self.files['rejected']} rejected ({self.files_before} before, {self.files_now} now)",
             *_shorten(self.rejected),
             *([f"          {self.not_used} accepted but not used: a newer revision counts"] if self.not_used else []),
-            *([f"          {self.waiting} accepted but waiting: the day is not expected yet"] if self.waiting else []),
             _summary("Days:  ", self.days),
             *_shorten(self.days.changed + self.days.removed),
             _summary("Events:", self.events),
@@ -110,7 +108,6 @@ def report(data: Path, today: date | None = None) -> Report:
         stations = {station for (station,) in warehouse.execute("select station_id from dim_station").fetchall()}
     current = _current_deliveries(manifest)
 
-    expected = {(station, day) for station, day, *_ in days}
     new_files = [row for row in manifest if row["batch_id"] > last["batch"]]
     result = Report(
         files_before=last["files"],
@@ -118,8 +115,6 @@ def report(data: Path, today: date | None = None) -> Report:
         files=Counter(row["status"] for row in new_files),
         rejected=[f"rejected {row['path']}: {row['reason']}" for row in new_files if row["status"] == "rejected"],
         not_used=sum(row["status"] == "accepted" and current[_key(row)] is not row for row in new_files),
-        waiting=sum(row["status"] == "accepted" and current[_key(row)] is row and _key(row) not in expected
-                    for row in new_files),
         days=_compare({(s, d): tuple(rest) for s, d, *rest in last["days"]},
                       {(s, d): tuple(rest) for s, d, *rest in days}, _describe_day),
         events=_compare({key: tuple(rest) for key, *rest in last["events"]},

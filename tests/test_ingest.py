@@ -9,7 +9,7 @@ from helpers import GOOD, delivery_text, land, write_stations
 
 from reef_pipeline.contract import MANIFEST_SCHEMA, MEASUREMENTS, READINGS_SCHEMA
 from reef_pipeline.delivery import parse_delivery
-from reef_pipeline.ingest import Accepted, ingest
+from reef_pipeline.ingest import Accepted, ingest, main
 from reef_pipeline.store import Store
 
 CHANGED = ("5.50", *GOOD[1:])
@@ -136,6 +136,23 @@ def test_accepted_delivery_id_cannot_be_used_for_a_correction(landing, store):
     assert "delivery ID already used" in manifest(store)[-1]["reason"]
 
 
+@pytest.mark.parametrize("other", [
+    {"day": "2025-01-02"},
+    {"station": "ST-02"},
+    {"revision": 2, "values": CHANGED},
+], ids=["day", "station", "revision"])
+@pytest.mark.parametrize("batch_size", [1, 10])
+def test_copy_of_one_delivery_with_the_id_of_another_is_rejected(tmp_path, landing, store, other, batch_size):
+    write_stations(tmp_path, "ST-01", "ST-02")
+    land(landing, "2025-01-03", "D1", delivery_text())
+    land(landing, "2025-01-04", "D2", delivery_text(delivery_id="D2", **other))
+    land(landing, "2025-01-05", "D2", delivery_text(delivery_id="D2"))  # the readings of D1
+    land(landing, "2025-01-06", "D2", delivery_text(delivery_id="D2", **other))  # a real resend
+    assert ingest(landing, store, batch_size) == {"accepted": 2, "rejected": 1, "duplicate": 1}
+    assert [row["status"] for row in manifest(store)] == ["accepted", "accepted", "rejected", "duplicate"]
+    assert "delivery ID already used" in manifest(store)[2]["reason"]
+
+
 MISPLACED = {
     "unknown station": ("2025-02-02", {"station": "ST-99"}, "station is not on the station list: ST-99"),
     "before the station's dates": ("2025-02-02", {"day": "2025-01-09"}, "outside the dates of ST-01"),
@@ -158,12 +175,26 @@ def test_misplaced_file_is_rejected_and_the_others_load(tmp_path, landing, store
     assert set(store.read_readings()["delivery_id"].to_pylist()) == {"first-day", "last-day"}
 
 
-def test_day_that_is_not_over_by_the_clock_is_rejected(tmp_path, landing, store):
-    """Otherwise a folder dated in the future could take the place of a day's real file."""
+def test_folder_dated_after_today_is_ignored(landing, store, capsys):
+    """Otherwise a badly dated folder could take the place of a day's real file."""
     tomorrow = datetime.now(UTC).date() + timedelta(days=1)
-    write_stations(tmp_path, "ST-01", last="2099-12-31")
-    land(landing, "2099-01-01", "D1", delivery_text(day=str(tomorrow)))
-    assert ingest(landing, store) == {"rejected": 1}
+    land(landing, "2025-01-02", "D1", delivery_text())
+    land(landing, str(tomorrow), "D2", delivery_text(day="2025-01-02", delivery_id="D2"))
+    assert ingest(landing, store) == {"accepted": 1}
+    assert [row["delivery_id"] for row in manifest(store)] == ["D1"]
+    assert f"arrived={tomorrow}" in capsys.readouterr().err
+    land(landing, "2025-01-03", "D2", delivery_text(day="2025-01-02", delivery_id="D2"))
+    assert ingest(landing, store) == {"accepted": 1}
+
+
+@pytest.mark.parametrize("arrived", [None, "2099-01-01"], ids=["empty folder", "only a later folder"])
+def test_nothing_to_load_says_so(landing, store, monkeypatch, arrived):
+    landing.mkdir()
+    if arrived:
+        land(landing, arrived, "D1", delivery_text())
+    monkeypatch.setattr("sys.argv", ["ingest", "--landing", str(landing), "--store", str(store.root)])
+    with pytest.raises(SystemExit, match="No files yet"):  # a message and a failure, so make stops here
+        main()
 
 
 def test_rejected_file_is_accepted_when_sent_again_after_a_fix(tmp_path, landing, store):
@@ -186,7 +217,10 @@ def test_rejected_file_is_accepted_when_sent_again_after_a_fix(tmp_path, landing
     lambda path: path.write_text(path.read_text() * 2),
     lambda path: path.write_text(path.read_text().replace("2025-12-31", "soon")),
     lambda path: path.write_text(path.read_text().replace("station_id", "name")),
-], ids=["missing", "station twice", "bad date", "no station column"])
+    lambda path: path.write_text(""),
+    lambda path: path.write_text(path.read_text().splitlines()[0] + "\n"),
+    lambda path: path.write_text(path.read_text().replace("2025-01-01", "2026-01-01")),
+], ids=["missing", "station twice", "bad date", "no station column", "empty", "only a header", "dates reversed"])
 def test_unusable_station_list_stops_before_loading(tmp_path, landing, store, change):
     """Rejecting every file because of a broken list would be worse than stopping."""
     land(landing, "2025-01-02", "D1", delivery_text())
@@ -194,6 +228,8 @@ def test_unusable_station_list_stops_before_loading(tmp_path, landing, store, ch
     with pytest.raises((FileNotFoundError, ValueError), match="Nothing was loaded"):
         ingest(landing, store)
     assert not store.root.exists()
+    write_stations(tmp_path, "ST-01")
+    assert ingest(landing, store) == {"accepted": 1}
 
 
 # Order-dependent cases: docs/data-contract.md lists the same four, in the same order.

@@ -7,6 +7,8 @@ with expected as (
         )::date as measurement_date
     from {{ ref('stg_stations') }}
     cross join {{ ref('stg_last_expected_date') }}
+    -- Also leaves out every station when that date is null. least() alone would skip the null.
+    where first_date <= last_expected_date
 ),
 
 rejected as (

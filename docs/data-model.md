@@ -14,8 +14,8 @@ dbt reads the ingested Parquet files and builds these tables in DuckDB. All time
 A date is expected once a file that arrived later is in the manifest, because a day's file arrives the
 day after at the earliest. Dates still to come are not reported as missing.
 
-Arrival folders dated after today do not count for this. Their files are stored, but wait until their day
-is expected. Today is the real UTC date, or the one in `REEF_TODAY` (`make all TODAY=2025-01-15`).
+Arrivals dated after today's real UTC date are ignored. If nothing has arrived yet, no days are expected
+and no station is quiet. `make replay` shows a run for each arrival day.
 
 ## What each run updates
 
@@ -34,8 +34,9 @@ one until the next run.
 
 `updated_at_utc` shows which run wrote a row. It is the only column that a full rebuild changes.
 
-After a change to `low_oxygen_mg_l`, the next run replaces the readings marked with the old threshold and
-the days they belong to, even if an earlier attempt stopped halfway. The test
+A change to `low_oxygen_mg_l` can rewrite days without any new files. The next run replaces the
+readings marked with the old threshold and the days they belong to, even if an earlier attempt stopped
+halfway. The test
 `assert_daily_matches_hourly` fails if the two tables ever disagree about reported, valid or low hours,
 or the lowest oxygen.
 
@@ -93,7 +94,8 @@ no reading or the oxygen sensor failed.
 After an event ends or is lost, six new low hours are needed for another one.
 
 `tests/fixtures/event_examples.json` has worked examples. The settings are in
-`dbt/dbt_project.yml`. They are choices made for invented data, not scientific limits.
+`dbt/dbt_project.yml`. They are choices made for invented data, not scientific limits. The
+comparison below and the chart in the README assume 4.00 mg/L. They do not follow a changed `low_oxygen_mg_l`.
 
 ## How detected events compare with planted ones
 

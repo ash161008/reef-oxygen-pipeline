@@ -34,6 +34,10 @@ stop on the next run because the finished file no longer matches what was read.
 
 - An arrival folder whose name is not `arrived=` and a real date stops the run before anything is
   loaded.
+- A folder dated after today is ignored, with a warning, until that day comes. Days and arrival dates
+  are in UTC, and today comes from the computer's clock.
+- If there is nothing to load and nothing was loaded before, ingestion says there are no files yet and
+  stops.
 - Anything else that is not a `.csv` file in an arrival folder is ignored, with a warning. That
   includes `.tmp` files, so a warning about one can simply mean it is still being written.
 
@@ -63,6 +67,7 @@ threshold is a choice made for invented data, not a scientific limit.
 | A lower revision after a higher one | Accepted and stored, but not marked newest. |
 | A revision already accepted, with the same readings | Duplicate. Skipped. |
 | A revision already accepted, with different readings | Rejected. The first one stays. |
+| A delivery ID already accepted for another station, day or revision | Rejected, even if the readings match another file. |
 | Any invalid value | The whole file is rejected. Earlier accepted revisions stay. |
 | A station that is not on the list | Rejected. |
 | A day outside that station's dates | Rejected. |
@@ -76,13 +81,13 @@ Every delivery is recorded in the manifest, with a reason if it was not accepted
 metres, and first and last date. It is the only source for which stations and dates are expected,
 so a day that was never sent can be recognised.
 
-Ingestion needs the list, and stops before loading anything if it is missing or broken. A misplaced
-file is rejected on its own, so it does not hold up the others. Days and arrival dates are in UTC. A day
-that is not over by the computer's clock is rejected too, whatever the arrival folder says.
+Ingestion needs the list, and stops before judging any file if it is missing or broken, has no
+stations, or has a first date after its last date. Once the list is fixed, the files load as usual. A
+misplaced file is rejected on its own, so it does not hold up the others.
 
 A file is judged once. After adding a station or changing its dates, send the rejected files again as
-new files. Taking a station off the list, or shortening its dates, does not undo what was accepted: the
-next build then fails a test.
+new files. Taking a station off the list, or shortening its dates, does not undo what was accepted. The
+next build fails a test only if current readings now fall outside the list.
 
 ## Reusing a revision number or delivery ID
 
@@ -91,7 +96,8 @@ next build then fails a test.
   overwrite the rejected one. The manifest then has two rows for that delivery ID, only one of
   them accepted.
 - **After acceptance: no.** A correction needs a higher revision and a new delivery ID.
-- **An exact resend is fine.** It keeps its delivery ID and is recorded as a duplicate.
+- **An exact resend is fine.** It has the same station, day, revision, readings and
+  delivery ID, and is recorded as a duplicate.
 
 ## If a loaded file changes
 
