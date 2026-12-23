@@ -3,7 +3,7 @@ RUN := uv run --locked
 KEY := truth/expected_accepted_readings.csv
 SIZE ?= small
 
-.PHONY: all full hard test lint check-rerun rebuild clean pipeline
+.PHONY: all full hard test lint check-rerun rebuild replay demo benchmark clean pipeline
 
 # The whole pipeline on the small dataset: 4 stations, 14 days.
 all:
@@ -26,6 +26,7 @@ lint:
 pipeline: data/$(SIZE)/$(KEY)
 	$(RUN) python -m reef_pipeline.ingest --landing data/$(SIZE)/landing --store data/$(SIZE)/ingested
 	REEF_DATA=data/$(SIZE) $(RUN) dbt build --project-dir dbt --profiles-dir dbt
+	$(RUN) python -m reef_pipeline.report --data data/$(SIZE)
 	$(RUN) python -m reef_pipeline.evaluate --data data/$(SIZE)
 
 # Throw the tables away and build them again from the ingested files. Needed after changing a setting
@@ -36,6 +37,18 @@ rebuild:
 # Generate only if the data is not there yet. This is the last file the generator writes.
 data/%/$(KEY):
 	$(RUN) python -m reef_pipeline.generate --size $* --out data/$*
+
+# The small dataset again, one arrival day at a time, as a daily job would. Keeps nothing.
+replay: data/small/$(KEY)
+	$(RUN) python -m reef_pipeline.replay --data data/small
+
+# A late correction removes an event, and the old file does not bring it back. Keeps nothing.
+demo:
+	$(RUN) python -m reef_pipeline.demo
+
+# One day's update against a full rebuild, on the full dataset. Keeps nothing.
+benchmark:
+	$(RUN) python -m reef_pipeline.benchmark
 
 # Run "make all" first. Fails if a second ingest adds or changes any stored file.
 check-rerun:
@@ -49,7 +62,7 @@ check-rerun:
 clean:
 	rm -rf dbt/target dbt/logs
 	@for size in small full hard; do \
-		for name in landing reference truth ingested before.txt warehouse.duckdb warehouse.duckdb.wal; do \
+		for name in landing reference truth ingested before.txt last_report.json last_report.tmp warehouse.duckdb warehouse.duckdb.wal; do \
 			rm -rf "data/$$size/$$name"; \
 		done; \
 		rmdir "data/$$size" 2>/dev/null || true; \
