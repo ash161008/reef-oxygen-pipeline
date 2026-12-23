@@ -1,0 +1,7 @@
+# Generated data: rebuild it with the commands in the README
+/data/
+
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
