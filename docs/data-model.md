@@ -131,8 +131,8 @@ So 45 of the 216 detected events, about one in five, are false.
   both happened in one. Before an event is confirmed, a single high reading restarts the count of six.
   Short events have no hours to spare: six of the nine lasted six or seven hours.
 - **Wrong start or end:** the start is exact in 109 of the 171 matches. Early starts are low readings
-  at the edge. Late starts come from a high reading in the first hours. Five events end early, because
-  two high readings in a row look like a recovery.
+  at the edge. Of the 24 late starts, 19 follow a high reading in the first hours and five follow lost
+  readings. Four events end hours early, because two high readings in a row look like a recovery.
 - **Split:** possible, but rare. It needs two high readings in a row, or three missing hours, with six
   low hours on both sides.
 

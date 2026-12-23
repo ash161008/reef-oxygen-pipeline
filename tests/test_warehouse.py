@@ -19,7 +19,7 @@ from helpers import GOOD, delivery_text, land
 from warehouse import DBT_PROJECT, Warehouse, build
 
 from reef_pipeline.contract import READINGS_SCHEMA
-from reef_pipeline.evaluate import compare_events, compare_hourly, connect
+from reef_pipeline.evaluate import compare_events, compare_hourly, connect, dip_under
 from reef_pipeline.generate import SIZES, generate
 from reef_pipeline.ingest import ingest
 from reef_pipeline.store import Store
@@ -335,7 +335,12 @@ def test_event_comparison_recognises_every_result(tmp_path):
     )
     with duckdb.connect(str(tmp_path / "warehouse.duckdb")) as connection:
         connection.execute("""
-            create table fct_environment_hourly (station_id text, measured_at_utc timestamp, oxygen_mg_l decimal(4, 2));
+            create table fct_environment_hourly as
+            select *, oxygen_mg_l < 4 as is_low_oxygen
+            from (values
+                ('ST-03', '2025-01-01 00:00'::timestamp, 3.90::decimal(4, 2)),
+                ('ST-03', '2025-01-01 01:00', 4.10)
+            ) as t(station_id, measured_at_utc, oxygen_mg_l);
             create table fct_oxygen_events as
             select * from (values
                 ('a', 'ST-01', '2025-01-01 00:00'::timestamp, '2025-01-01 10:00'::timestamp,
@@ -348,6 +353,10 @@ def test_event_comparison_recognises_every_result(tmp_path):
             ) as t(event_id, station_id, started_at_utc, ended_at_utc, last_reading_at_utc, status)
         """)
         planted, extra = compare_events(connection, tmp_path)
+        assert [dip_under(connection, tmp_path, event_id) for event_id in extra] == [None, 5]
+    missed = next(e for e in planted if e.station_id == "ST-03")
+    assert (missed.hours_without_oxygen, missed.hours_read_high) == (8, 1)
+    assert missed.cause == "readings lost and noise"
     assert {e.station_id: (e.result, e.is_exact) for e in planted} == {
         "ST-01": ("matched", True), "ST-02": ("split", False), "ST-03": ("missed", False), "ST-05": ("matched", True),
     }
