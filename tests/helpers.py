@@ -8,16 +8,17 @@ GOOD = ("6.50", "26.00", "35.00", "0.500")
 
 
 def delivery_text(day="2025-01-01", revision=1, delivery_id="D1", hours=range(24), values=GOOD, station="ST-01"):
-    hours = list(hours)
+    """`values` is one set of values for every hour, or a dict of hour to values."""
+    rows = list(values.items()) if isinstance(values, dict) else [(hour, values) for hour in hours]
     lines = [
         f"# station_id: {station}",
         f"# measurement_date: {day}",
         f"# revision: {revision}",
         "# produced_at: 2025-02-01T00:05:00Z",
         f"# delivery_id: {delivery_id}",
-        f"# row_count: {len(hours)}",
+        f"# row_count: {len(rows)}",
         ",".join(CSV_COLUMNS),
-        *(",".join((f"{day}T{hour:02d}:00:00Z", *values)) for hour in hours),
+        *(",".join((f"{day}T{hour:02d}:00:00Z", *row)) for hour, row in rows),
     ]
     return "\n".join(lines) + "\n"
 
