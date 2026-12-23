@@ -51,8 +51,13 @@ After an event ends or is lost, six new low hours are needed for another one.
 
 ## How detected events compare with planted ones
 
-`python -m reef_pipeline.evaluate` compares the finished tables with the generator's answer key. For
-the full dataset with seed 42:
+`python -m reef_pipeline.evaluate` compares the finished tables with the generator's answer key.
+
+**This is an easy test, and does not show that the rule would work on real sensors.** Planted events
+stay at or below 3.80 mg/L and normal readings stay at or above 4.50, so nothing is ever close to the
+threshold. No short dip lasts the six hours needed for a false alarm. A harder dataset is planned.
+
+For the full dataset with seed 42:
 
 | Result | Count |
 |---|---|
@@ -75,8 +80,5 @@ readings lost to planted faults:
 
 The rule was not adjusted after seeing these results.
 
-**This does not show that the rule would work on real sensors.** Planted events stay at or below
-3.80 mg/L and normal readings stay at or above 4.50, so nothing is ever close to the threshold. No
-short dip lasts the six hours needed for a false alarm. No event is split because splitting needs at
-least three hours missing in a row with six low hours on both sides, which does not happen here. A
-harder dataset is planned.
+No event is split because splitting needs at least three hours missing in a row with six low hours on
+both sides, which does not happen here.

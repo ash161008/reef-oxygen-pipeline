@@ -151,6 +151,7 @@ def main() -> None:
     print(f"  missed  {results['missed']}")
     print(f"  split   {results['split']}")
     print(f"Extra detected events: {len(extra)} {' '.join(extra)}")
+    print("This is an easy test: planted events stay well below 4 mg/L and normal readings well above it.")
 
     different = [event for event in planted if not event.is_exact]
     if different:

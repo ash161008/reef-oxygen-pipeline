@@ -1,35 +1,85 @@
 # Reef oxygen pipeline
 
-A data pipeline for hourly readings from 60 simulated reef stations, built to find periods of low
-oxygen. **All data is synthetic**, so nothing here describes a real reef.
+**All data here is synthetic.** A generator makes it up, so nothing in this repo describes a real
+reef or shows that anything works on real sensors.
+
+This is a data pipeline for hourly readings from 60 simulated reef stations. It answers three
+questions: which stations had low-oxygen events, how long did they last, and how complete was the
+data?
+
+The generator causes trouble on purpose: files arrive late, twice, corrected, broken or not at all.
+It also writes an answer key, so tests can check that each problem was handled as intended.
 
 The idea grew out of a university assignment, but this repo contains none of its data, instructions
 or report.
 
-## Status
+## How it works
 
-Stage 2 of 6 is done: a data generator, safe ingestion into Parquet, and a star schema with
-low-oxygen events. Everything is rebuilt in full each time. Automated checks on GitHub and incremental
-loading are not built yet.
+```mermaid
+flowchart LR
+    G[Generator] --> F[Daily CSV files]
+    G --> S[Station list]
+    G --> K[Answer key]
+    F -->|check and load| P[Parquet readings<br/>and manifest]
+    P -->|dbt and DuckDB| T[Tables]
+    S --> T
+    T --> C[Comparison]
+    K --> C
+```
+
+1. **Ingest** checks each file against a [data contract](docs/data-contract.md) and stores every
+   accepted version as Parquet. A manifest records what happened to each file. Loading twice adds
+   nothing, and an interrupted load recovers on the next run.
+2. **dbt** picks the current version of each day, then builds station and date dimensions, hourly and
+   daily tables, and a table of low-oxygen events. The [data model](docs/data-model.md) explains them.
+3. **The comparison** checks the finished tables against the answer key.
 
 ## Run it
 
-You need [uv](https://docs.astral.sh/uv/).
+You need git, make and [uv](https://docs.astral.sh/uv/getting-started/installation/), on macOS or
+Linux. uv installs Python and the packages.
 
 ```sh
-uv run python -m reef_pipeline.generate --size small   # 4 stations, 14 days
-uv run python -m reef_pipeline.ingest
-uv run dbt build --project-dir dbt --profiles-dir dbt  # tables and data tests
-uv run python -m reef_pipeline.evaluate                # compare with the answer key
+git clone https://github.com/ash161008/reef-oxygen-pipeline.git
+cd reef-oxygen-pipeline
+make all
 ```
 
-Use `--size full` for 60 stations and 180 days. The generator will not overwrite existing data, so
-delete `data/` first. The tables end up in `data/warehouse.duckdb`.
+This runs everything on a small dataset: 4 stations for 14 days. The tables end up in
+`data/small/warehouse.duckdb`. Running it again reuses the same data and adds nothing.
 
-```sh
-uv run pytest           # tests on small datasets
-uv run pytest -m full   # the full-size dataset
-```
+| Command | What it does |
+|---|---|
+| `make all` | Generate, ingest, build and compare, on the small dataset |
+| `make test` | Run the tests |
+| `make full` | The same as `make all` with 60 stations for 180 days, in `data/full` |
+| `make clean` | Delete the generated data and tables |
 
-- [docs/data-contract.md](docs/data-contract.md): the rules for delivery files
-- [docs/data-model.md](docs/data-model.md): the tables, the event rule and how well it did
+## How well it finds events
+
+On the full dataset, 238 of 240 planted events were found, with no false alarms. **That is less
+impressive than it sounds, because the data is easy.** Planted events stay well below the 4 mg/L
+threshold and normal readings stay well above it. The two missed events had almost all their readings
+removed by a planted fault. A harder dataset, with noise and readings near the threshold, is planned.
+
+The threshold and the event rule are choices made for invented data, not scientific limits.
+
+## Status
+
+Finished:
+
+- Generator with planted events, faults and an answer key
+- Ingestion that is safe to repeat and to interrupt
+- Star schema, event detection and data tests
+- One command to run it all, and automatic checks on GitHub
+
+Not finished:
+
+- Incremental loading: dbt rebuilds every table in full on each run
+- The harder dataset
+- Benchmarks
+- Running on AWS
+
+## Licence
+
+[MIT](LICENSE)
