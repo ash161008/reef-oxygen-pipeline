@@ -265,6 +265,11 @@ def test_dates_cover_the_whole_period(warehouses):
     ]
 
 
+def test_is_weekend(warehouses):
+    days = warehouses["small"].query("select date_day, is_weekend from dim_date order by date_day")
+    assert [day.day for day, is_weekend in days if is_weekend] == [4, 5, 11, 12]  # 1 January 2025 was a Wednesday
+
+
 @pytest.mark.parametrize("first_station", [1, 21], ids=["no row", "failed sensor"])
 @pytest.mark.parametrize("index", range(8), ids=[example["pattern"] for example in EXAMPLES])
 def test_event_examples(warehouses, index, first_station):
