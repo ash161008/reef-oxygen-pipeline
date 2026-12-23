@@ -355,6 +355,20 @@ def test_event_comparison_recognises_every_result(tmp_path):
 
 
 @pytest.mark.full
+def test_hard_size(tmp_path):
+    generate(SIZES["hard"], tmp_path)
+    ingest(tmp_path / "landing", Store(tmp_path / "ingested"))
+    warehouse = build(tmp_path)
+    assert warehouse.succeeded, warehouse.log
+    with connect(tmp_path) as connection:
+        rows, missing, unexpected = compare_hourly(connection, tmp_path)
+        planted, _ = compare_events(connection, tmp_path)
+    assert rows > 60_000 and (missing, unexpected) == (0, 0)
+    # No target score here either. The results are reported in docs/data-model.md.
+    assert len(planted) == 180
+
+
+@pytest.mark.full
 def test_full_size(tmp_path):
     data = tmp_path / "full"
     generate(SIZES["full"], data)

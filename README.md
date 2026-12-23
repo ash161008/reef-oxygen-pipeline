@@ -56,14 +56,20 @@ This runs everything on a small dataset: 4 stations for 14 days. The tables end 
 | `make lint` | Check the Python style |
 | `make rebuild` | Build the tables again from the start, instead of updating them |
 | `make full` | The same as `make all` with 60 stations for 180 days, in `data/full` |
+| `make hard` | The same with noisy data close to the threshold, in `data/hard` |
 | `make clean` | Delete the generated data and tables |
 
 ## How well it finds events
 
-On the full dataset, 238 of 240 planted events were found, with no false alarms. **That is less
-impressive than it sounds, because the data is easy.** Planted events stay well below the 4 mg/L
-threshold and normal readings stay well above it. The two missed events had almost all their readings
-removed by a planted fault. A harder dataset, with noise and readings near the threshold, is planned.
+| Dataset | Planted | Found | Missed | Split | False |
+|---|---|---|---|---|---|
+| Full: readings stay clear of the threshold | 240 | 238 | 2 | 0 | 0 |
+| Hard: noisy, close to the threshold | 180 | 171 | 9 | 0 | 45 |
+
+**The full dataset is easy, so its result says little.** On the hard one, about one detected event in
+five is false: noise stretches a dip of three to five hours to the six that count as an event. The
+[data model](docs/data-model.md#how-detected-events-compare-with-planted-ones) explains the errors.
+The rule was not adjusted to improve either result.
 
 The threshold and the event rule are choices made for invented data, not scientific limits.
 
@@ -79,7 +85,6 @@ Finished:
 
 Not finished:
 
-- The harder dataset
 - Benchmarks
 - Running on AWS
 

@@ -77,11 +77,12 @@ After an event ends or is lost, six new low hours are needed for another one.
 
 `python -m reef_pipeline.evaluate` compares the finished tables with the generator's answer key.
 
-**This is an easy test, and does not show that the rule would work on real sensors.** Planted events
-stay at or below 3.80 mg/L and normal readings stay at or above 4.50, so nothing is ever close to the
-threshold. No short dip lasts the six hours needed for a false alarm. A harder dataset is planned.
+Neither dataset shows that the rule would work on real sensors.
 
-For the full dataset with seed 42:
+### Full dataset: easy
+
+Planted events stay at or below 3.80 mg/L and normal readings stay at or above 4.50, so nothing is
+ever close to the threshold. With seed 42:
 
 | Result | Count |
 |---|---|
@@ -90,7 +91,7 @@ For the full dataset with seed 42:
 | of which with the exact start and end | 229 |
 | Missed | 2 |
 | Split into several | 0 |
-| Extra | 0 |
+| False | 0 |
 
 An event is matched if exactly one detected event overlaps it. All 11 differences come from oxygen
 readings lost to planted faults:
@@ -106,3 +107,38 @@ The rule was not adjusted after seeing these results.
 
 No event is split because splitting needs at least three hours missing in a row with six low hours on
 both sides, which does not happen here.
+
+### Hard dataset: noisy and close to the threshold
+
+`make hard` uses 30 stations for 90 days. Events last 6 to 18 hours and dips 3 to 5, at 2.9 to 3.9
+mg/L, with gradual edges at 4.1 to 4.3. Sensor noise has a standard deviation of 0.25 mg/L. The
+faults are the same as in the other datasets. With seed 42:
+
+| Result | Count |
+|---|---|
+| Planted events | 180 |
+| Matched | 171 |
+| of which with the exact start and end | 62 |
+| Missed | 9 |
+| Split into several | 0 |
+| False | 45 |
+
+So 45 of the 216 detected events, about one in five, are false.
+
+- **False:** all 45 are short dips, and 31 of them lasted five hours. The edges are so close to the
+  threshold that noise makes an extra hour or more look low, which is enough to reach six.
+- **Missed:** noise lifted readings above the threshold in six events, readings were lost in two, and
+  both happened in one. Before an event is confirmed, a single high reading restarts the count of six.
+  Short events have no hours to spare: six of the nine lasted six or seven hours.
+- **Wrong start or end:** the start is exact in 109 of the 171 matches. Early starts are low readings
+  at the edge. Late starts come from a high reading in the first hours. Five events end early, because
+  two high readings in a row look like a recovery.
+- **Split:** possible, but rare. It needs two high readings in a row, or three missing hours, with six
+  low hours on both sides.
+
+The rule was not changed after seeing this. A smoothed reading, or a lower threshold for starting than
+for ending, would probably help, but choosing one needs data that was not used to judge it.
+
+The dataset itself was changed once after a first look. In the first version events lasted at most 10
+hours and had sharp edges, so splits were impossible and false events very unlikely (it gave none). The
+change made the result worse, not better.

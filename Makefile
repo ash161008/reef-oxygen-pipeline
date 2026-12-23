@@ -3,7 +3,7 @@ RUN := uv run --locked
 KEY := truth/expected_accepted_readings.csv
 SIZE ?= small
 
-.PHONY: all full test lint check-rerun rebuild clean pipeline
+.PHONY: all full hard test lint check-rerun rebuild clean pipeline
 
 # The whole pipeline on the small dataset: 4 stations, 14 days.
 all:
@@ -12,6 +12,10 @@ all:
 # The same on the full dataset: 60 stations, 180 days.
 full:
 	@$(MAKE) --no-print-directory pipeline SIZE=full
+
+# Noisy oxygen close to the threshold: 30 stations, 90 days.
+hard:
+	@$(MAKE) --no-print-directory pipeline SIZE=hard
 
 test:
 	$(RUN) pytest
@@ -44,7 +48,7 @@ check-rerun:
 # Deletes only what the commands above create. Your own files in data/ are left alone.
 clean:
 	rm -rf dbt/target dbt/logs
-	@for size in small full; do \
+	@for size in small full hard; do \
 		for name in landing reference truth ingested before.txt warehouse.duckdb warehouse.duckdb.wal; do \
 			rm -rf "data/$$size/$$name"; \
 		done; \
