@@ -20,6 +20,10 @@ dev = ["pytest>=8"]
 requires = ["uv_build>=0.14.0,<0.15"]
 build-backend = "uv_build"
 
+[tool.uv]
+# uv.lock does not cover build tools. One dbt package is built on install and needs this one.
+build-constraint-dependencies = ["packaging==26.4"]
+
 [tool.uv.build-backend]
 module-name = "reef_pipeline"
 
