@@ -10,7 +10,31 @@ dbt reads the ingested Parquet files and builds these tables in DuckDB. All time
 | `fct_environment_daily` | a station and expected date, even with no data | hourly table, station list |
 | `fct_oxygen_events` | a low-oxygen event at one station | hourly table, station list |
 
-Every table is rebuilt in full on each run.
+A date is expected once a file that arrived later is in the manifest, because a day's file arrives the
+day after at the earliest. Dates still to come are not reported as missing.
+
+## What each run updates
+
+The hourly and daily tables are incremental. The others are small or, for events, need the whole
+timeline, and are rebuilt in full.
+
+- **Hourly:** readings whose delivery no longer counts are deleted, then readings of new current
+  deliveries are added. The delete is what makes a withdrawal work, as it brings no rows of its own.
+- **Daily:** a day is replaced if its status or its current delivery changed. This includes days where
+  only a rejected file arrived.
+
+Each run compares the tables with the manifest instead of remembering when it last ran. A run that
+stops halfway is therefore finished by the next one. Each table changes in one transaction, but the
+tables do not change together: after an interrupted run, the hourly table can be ahead of the daily
+one until the next run.
+
+`updated_at_utc` shows which run wrote a row. It is the only column that a full rebuild changes.
+
+Changing `low_oxygen_mg_l` does not update existing hourly rows. Run `make rebuild` afterwards.
+
+`tests/test_incremental.py` checks that incremental results equal a full rebuild for three arrival
+orders, after two kinds of interrupted run, and after a correction, a withdrawal and a rejected file.
+It also checks that no other day is rewritten.
 
 ## Which reading counts
 

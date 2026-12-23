@@ -31,7 +31,8 @@ flowchart LR
    accepted version as Parquet. A manifest records what happened to each file. Loading twice adds
    nothing, and an interrupted load recovers on the next run.
 2. **dbt** picks the current version of each day, then builds station and date dimensions, hourly and
-   daily tables, and a table of low-oxygen events. The [data model](docs/data-model.md) explains them.
+   daily tables, and a table of low-oxygen events. The hourly and daily tables only update the days
+   that new files affect. The [data model](docs/data-model.md) explains them.
 3. **The comparison** checks the finished tables against the answer key.
 
 ## Run it
@@ -53,6 +54,7 @@ This runs everything on a small dataset: 4 stations for 14 days. The tables end 
 | `make all` | Generate, ingest, build and compare, on the small dataset |
 | `make test` | Run the tests |
 | `make lint` | Check the Python style |
+| `make rebuild` | Build the tables again from the start, instead of updating them |
 | `make full` | The same as `make all` with 60 stations for 180 days, in `data/full` |
 | `make clean` | Delete the generated data and tables |
 
@@ -72,11 +74,11 @@ Finished:
 - Generator with planted events, faults and an answer key
 - Ingestion that is safe to repeat and to interrupt
 - Star schema, event detection and data tests
+- Incremental loading, tested to give the same result as a full rebuild
 - One command to run it all, and automatic checks on GitHub
 
 Not finished:
 
-- Incremental loading: dbt rebuilds every table in full on each run
 - The harder dataset
 - Benchmarks
 - Running on AWS

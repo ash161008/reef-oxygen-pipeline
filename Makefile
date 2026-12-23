@@ -1,8 +1,9 @@
 # Everything runs with the exact package versions in uv.lock.
 RUN := uv run --locked
 KEY := truth/expected_accepted_readings.csv
+SIZE ?= small
 
-.PHONY: all full test lint check-rerun clean pipeline
+.PHONY: all full test lint check-rerun rebuild clean pipeline
 
 # The whole pipeline on the small dataset: 4 stations, 14 days.
 all:
@@ -22,6 +23,11 @@ pipeline: data/$(SIZE)/$(KEY)
 	$(RUN) python -m reef_pipeline.ingest --landing data/$(SIZE)/landing --store data/$(SIZE)/ingested
 	REEF_DATA=data/$(SIZE) $(RUN) dbt build --project-dir dbt --profiles-dir dbt
 	$(RUN) python -m reef_pipeline.evaluate --data data/$(SIZE)
+
+# Throw the tables away and build them again from the ingested files. Needed after changing a setting
+# or the columns of a table. For the full dataset: make rebuild SIZE=full
+rebuild:
+	REEF_DATA=data/$(SIZE) $(RUN) dbt build --full-refresh --project-dir dbt --profiles-dir dbt
 
 # Generate only if the data is not there yet. This is the last file the generator writes.
 data/%/$(KEY):

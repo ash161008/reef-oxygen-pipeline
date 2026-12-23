@@ -2,15 +2,11 @@
 
 import csv
 import json
-import os
 import random
 import re
 import shutil
-import subprocess
-import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -20,6 +16,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from helpers import GOOD, delivery_text, land
+from warehouse import DBT_PROJECT, Warehouse, build
 
 from reef_pipeline.contract import READINGS_SCHEMA
 from reef_pipeline.evaluate import compare_events, compare_hourly, connect
@@ -27,7 +24,6 @@ from reef_pipeline.generate import SIZES, generate
 from reef_pipeline.ingest import ingest
 from reef_pipeline.store import Store
 
-DBT_PROJECT = Path(__file__).parent.parent / "dbt"
 EXAMPLES = json.loads((Path(__file__).parent / "fixtures/event_examples.json").read_text())["examples"]
 
 # The tempting mistake: take the highest revision found in the readings, not in the manifest.
@@ -37,30 +33,6 @@ from {{ ref('stg_deliveries') }} as deliveries
 where delivery_id in (select delivery_id from {{ ref('stg_readings') }})
 qualify row_number() over (partition by station_id, measurement_date order by revision desc) = 1
 """
-
-
-@dataclass
-class Warehouse:
-    data: Path
-    succeeded: bool
-    failed_tests: set[str]
-    log: str
-
-    def query(self, sql: str) -> list[tuple]:
-        with connect(self.data) as connection:
-            return connection.execute(sql).fetchall()
-
-
-def build(data: Path, project: Path = DBT_PROJECT) -> Warehouse:
-    target = data / "dbt-target"
-    # A time zone far from UTC, to show that results do not depend on where this runs.
-    env = os.environ | {"REEF_DATA": str(data), "DBT_LOG_PATH": str(data / "dbt-logs"), "TZ": "Australia/Brisbane"}
-    dbt = Path(sys.executable).with_name("dbt")
-    command = [dbt, "build", "--project-dir", project, "--profiles-dir", project, "--target-path", target]
-    done = subprocess.run(command, env=env, capture_output=True, text=True, cwd=data)
-    results = json.loads((target / "run_results.json").read_text())["results"]
-    failed = {r["unique_id"].split(".")[2] for r in results if r["status"] == "fail"}
-    return Warehouse(data, done.returncode == 0, failed, done.stdout)
 
 
 def write_stations(data: Path, stations: dict[str, tuple[date, date]]) -> None:
@@ -237,7 +209,7 @@ def test_daily_table(warehouses):
     ):
         hourly.setdefault((station, day), []).append(values)
 
-    daily = small.query("select * from fct_environment_daily")
+    daily = small.query("select * exclude (delivery_id, updated_at_utc) from fct_environment_daily")
     assert len(daily) == 4 * 14
     assert Counter(row[2] for row in daily) == {"received": 54, "never_sent": 1, "withdrawn": 1}
     for station, day, status, reported, valid, low, mean, lowest, *other_means in daily:

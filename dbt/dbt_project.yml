@@ -4,11 +4,13 @@ profile: reef_oxygen
 
 model-paths: ["models"]
 test-paths: ["tests"]
+macro-paths: ["macros"]
 
 flags:
   send_anonymous_usage_stats: false
 
 vars:
+  # After changing low_oxygen_mg_l, rebuild everything with: make rebuild
   # The low-oxygen event rule. These are choices made for invented data, not scientific limits.
   low_oxygen_mg_l: 4.00 # an hour is low when oxygen is below this
   low_hours_to_confirm: 6 # this many low hours start an event

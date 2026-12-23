@@ -1,4 +1,26 @@
 -- One row for every station and expected date, even when there is no data.
+--
+-- Incremental: a day is rebuilt when its status or its current delivery differs from what this
+-- table holds. Every changed day produces a row, including withdrawn ones, so delete+insert always
+-- replaces the old row.
+{{ config(
+    materialized='incremental',
+    incremental_strategy='delete+insert',
+    unique_key=['station_id', 'measurement_date'],
+    on_schema_change='fail',
+    pre_hook="{{ delete_unexpected_days() }}"
+) }}
+
+with days as (
+    select station_id, measurement_date, day_status, delivery_id
+    from {{ ref('int_station_days') }}
+    {% if is_incremental() %}
+    except
+    select station_id, measurement_date, day_status, delivery_id
+    from {{ this }}
+    {% endif %}
+)
+
 select
     days.station_id,
     days.measurement_date,
@@ -10,8 +32,10 @@ select
     min(hourly.oxygen_mg_l) as min_oxygen_mg_l,
     round(avg(hourly.temperature_c), 3) as mean_temperature_c,
     round(avg(hourly.salinity_psu), 3) as mean_salinity_psu,
-    round(avg(hourly.nitrate_umol_l), 4) as mean_nitrate_umol_l
-from {{ ref('int_station_days') }} as days
+    round(avg(hourly.nitrate_umol_l), 4) as mean_nitrate_umol_l,
+    days.delivery_id,
+    {{ run_time() }} as updated_at_utc
+from days
 left join {{ ref('fct_environment_hourly') }} as hourly
     using (station_id, measurement_date)
-group by days.station_id, days.measurement_date, days.day_status
+group by days.station_id, days.measurement_date, days.day_status, days.delivery_id

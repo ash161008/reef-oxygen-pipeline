@@ -56,9 +56,13 @@ models:
       - name: delivery_id
         description: The delivery this reading came from.
         data_tests: [not_null]
+      - name: updated_at_utc
+        description: When the dbt run that wrote this row started.
 
   - name: fct_environment_daily
-    description: One row for every station and expected date, even when there is no data.
+    description: >
+      One row for every station and expected date, even when there is no data. Dates are expected up to
+      the day before the latest arrival.
     data_tests:
       - unique_together:
           arguments:
@@ -93,6 +97,10 @@ models:
         description: Hours with an oxygen value. Check this before reading anything into low_oxygen_hours.
       - name: low_oxygen_hours
         description: Hours seen to be low. Zero can also mean there was no oxygen data.
+      - name: delivery_id
+        description: The delivery that counts for this day. Null if none was accepted.
+      - name: updated_at_utc
+        description: When the dbt run that wrote this row started. Unchanged days keep their old value.
 
   - name: fct_oxygen_events
     description: One row per low-oxygen event at one station.
