@@ -1,0 +1,79 @@
+# Data model
+
+dbt reads the ingested Parquet files and builds these tables in DuckDB. All times are UTC.
+
+| Table | One row is | Built from |
+|---|---|---|
+| `dim_station` | a station on the station list | station list |
+| `dim_date` | a date in the survey period | station list |
+| `fct_environment_hourly` | a station and hour with a current reading | manifest, readings |
+| `fct_environment_daily` | a station and expected date, even with no data | hourly table, station list |
+| `fct_oxygen_events` | a low-oxygen event at one station | hourly table, station list |
+
+Every table is rebuilt in full on each run.
+
+## Which reading counts
+
+For each station and day, the highest accepted revision in the **manifest** counts, and readings
+are joined to it by delivery ID. Choosing from the readings instead would be wrong: a withdrawal has
+no readings, so the withdrawn day would come back. On the full dataset that mistake gives 255,500
+rows instead of 254,204, and the test `assert_no_replaced_readings` fails.
+
+## Daily status
+
+- `received`: the current delivery has readings.
+- `withdrawn`: the current delivery is empty.
+- `never_sent`: no delivery was accepted. This would also cover a day whose only files were
+  rejected, so check the manifest before chasing the sender.
+
+`low_oxygen_hours` is 0 both when oxygen was fine and when there was no oxygen data. Read it together
+with `valid_oxygen_hours`.
+
+## Event rule
+
+An hour is **low** if oxygen is below 4.00 mg/L and **high** otherwise. It is **missing** if there is
+no reading or the oxygen sensor failed.
+
+- **Start:** six low hours, with no high hour among them. The event starts at the first and is
+  confirmed at the sixth. One or two missing hours in a row are allowed, but do not count as low.
+- **End:** two high hours in a row. The event ends at the first and is confirmed at the second. A
+  single high hour does not end it, and a missing hour between two high hours restarts the count.
+- **End unknown:** three missing hours in a row.
+- **Active:** neither had happened by the station's last expected hour.
+
+After an event ends or is lost, six new low hours are needed for another one.
+
+`tests/fixtures/event_examples.json` has worked examples. The settings are in
+`dbt/dbt_project.yml`. They are choices made for invented data, not scientific limits.
+
+## How detected events compare with planted ones
+
+`python -m reef_pipeline.evaluate` compares the finished tables with the generator's answer key. For
+the full dataset with seed 42:
+
+| Result | Count |
+|---|---|
+| Planted events | 240 |
+| Matched | 238 |
+| of which with the exact start and end | 229 |
+| Missed | 2 |
+| Split into several | 0 |
+| Extra | 0 |
+
+An event is matched if exactly one detected event overlaps it. All 11 differences come from oxygen
+readings lost to planted faults:
+
+- **Two missed:** a day that was withdrawn or never sent removed almost the whole event. Too few low
+  hours were left to confirm it.
+- **Four start late, by 1, 1, 2 and 18 hours:** the first low hours are missing.
+- **Two end late, by 1 and 2 hours:** an hour around the recovery is missing.
+- **Three have no known end:** at least three hours in a row are missing just as the event ended, or
+  before it did.
+
+The rule was not adjusted after seeing these results.
+
+**This does not show that the rule would work on real sensors.** Planted events stay at or below
+3.80 mg/L and normal readings stay at or above 4.50, so nothing is ever close to the threshold. No
+short dip lasts the six hours needed for a false alarm. No event is split because splitting needs at
+least three hours missing in a row with six low hours on both sides, which does not happen here. A
+harder dataset is planned.

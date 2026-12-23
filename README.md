@@ -8,20 +8,28 @@ or report.
 
 ## Status
 
-Stage 1 of 6 is done: a data generator, and safe ingestion into Parquet. The SQL models, event
-detection and scheduled checks are not built yet.
+Stage 2 of 6 is done: a data generator, safe ingestion into Parquet, and a star schema with
+low-oxygen events. Everything is rebuilt in full each time. Automated checks on GitHub and incremental
+loading are not built yet.
 
 ## Run it
 
 You need [uv](https://docs.astral.sh/uv/).
 
 ```sh
-uv run pytest                                          # tests
 uv run python -m reef_pipeline.generate --size small   # 4 stations, 14 days
 uv run python -m reef_pipeline.ingest
+uv run dbt build --project-dir dbt --profiles-dir dbt  # tables and data tests
+uv run python -m reef_pipeline.evaluate                # compare with the answer key
 ```
 
 Use `--size full` for 60 stations and 180 days. The generator will not overwrite existing data, so
-delete `data/` first.
+delete `data/` first. The tables end up in `data/warehouse.duckdb`.
 
-The rules for delivery files are in [docs/data-contract.md](docs/data-contract.md).
+```sh
+uv run pytest           # tests on small datasets
+uv run pytest -m full   # the full-size dataset
+```
+
+- [docs/data-contract.md](docs/data-contract.md): the rules for delivery files
+- [docs/data-model.md](docs/data-model.md): the tables, the event rule and how well it did
