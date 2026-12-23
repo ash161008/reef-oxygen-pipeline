@@ -154,9 +154,7 @@ Finished:
 - Daily replay and a run report
 - One command to run it all, and automatic checks on GitHub
 
-Not finished:
-
-- Running on AWS
+Out of scope: scheduling and cloud deployment.
 
 ## Licence
 
