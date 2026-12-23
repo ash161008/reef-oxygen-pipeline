@@ -1,10 +1,11 @@
 """Compare the finished tables with the generator's answer key.
 
 The pipeline itself never reads the truth folder. This only reports what it finds: it does not
-change the event rule, and a missed event is not an error.
+change the event rule, and a missed event is not an error. Hourly readings that do not match are.
 """
 
 import argparse
+import sys
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
@@ -21,14 +22,16 @@ EXPECTED_HOURLY = """
     select station_id, measured_at::timestamptz at time zone 'UTC' as measured_at_utc,
         oxygen_mg_l::decimal(4, 2), temperature_c::decimal(4, 2), salinity_psu::decimal(4, 2),
         nitrate_umol_l::decimal(5, 3), revision::integer as revision, delivery_id
-    from read_csv($accepted, all_varchar = true)
+    from read_csv($accepted, all_varchar = true) as accepted
     where (station_id, measured_at[:10]) not in (
         select (station_id, measurement_date) from read_csv($faults, all_varchar = true) where fault = 'withdrawal'
     )
-    qualify revision = max(revision) over (partition by station_id, measured_at[:10])
+    qualify accepted.revision::integer
+        = max(accepted.revision::integer) over (partition by station_id, measured_at[:10])
 """
 
-# A planted event and a detected one belong together if they share at least one hour at one station.
+# A planted event and a detected one belong together if they share at least one hour at one station. A
+# detected event that covers several planted ones counts only for the one it shares most hours with.
 EVENT_PAIRS = """
     with planted as (
         select station_id, start_utc::timestamptz at time zone 'UTC' as planted_start,
@@ -41,6 +44,20 @@ EVENT_PAIRS = """
     detected as (
         select *, coalesce(ended_at_utc, last_reading_at_utc + interval 1 hour) as seen_until
         from fct_oxygen_events
+    ),
+
+    assigned as (
+        select detected.*, planted_start as assigned_to
+        from detected
+        left join planted
+            on planted.station_id = detected.station_id
+            and started_at_utc < planted_end
+            and seen_until > planted_start
+        qualify row_number() over (
+            partition by event_id
+            order by least(seen_until, planted_end) - greatest(started_at_utc, planted_start) desc nulls last,
+                planted_start
+        ) = 1
     ),
 
     oxygen_faults as (
@@ -68,11 +85,10 @@ EVENT_PAIRS = """
                 and day between planted_start::date and (planted_end + interval 1 hour)::date
         ) as faults
     from planted
-    full join detected
-        on detected.station_id = planted.station_id
-        and started_at_utc < planted_end
-        and seen_until > planted_start
-    order by coalesce(planted.station_id, detected.station_id), coalesce(planted_start, started_at_utc), started_at_utc
+    full join assigned
+        on assigned.station_id = planted.station_id
+        and assigned.assigned_to = planted.planted_start
+    order by coalesce(planted.station_id, assigned.station_id), coalesce(planted_start, started_at_utc), started_at_utc
 """
 
 
@@ -213,6 +229,8 @@ def main() -> None:
         )
     if len(different) > options.show:
         print(f"  ... and {len(different) - options.show} more. Use --show to list them.")
+    if missing or unexpected:
+        sys.exit("Error: the hourly readings do not match the answer key.")
 
 
 if __name__ == "__main__":
