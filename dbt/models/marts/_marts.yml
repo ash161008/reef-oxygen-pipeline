@@ -81,12 +81,12 @@ models:
       - name: day_status
         description: >
           received: the current delivery has readings. withdrawn: the current delivery is empty.
-          never_sent: no delivery was accepted.
+          rejected_only: files arrived, but none were accepted. never_sent: no file is known for the day.
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["received", "never_sent", "withdrawn"]
+                values: ["received", "withdrawn", "rejected_only", "never_sent"]
       - name: reported_hours
         description: Hours with a row, even if some sensors failed.
       - name: valid_oxygen_hours

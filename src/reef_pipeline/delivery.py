@@ -2,6 +2,7 @@
 
 import hashlib
 import re
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -55,14 +56,17 @@ def _parse(raw: bytes, delivery: Delivery) -> None:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         raise InvalidDelivery("not UTF-8 text") from None
-    # Together with row_count, this catches a file cut off at any point.
-    if not text.endswith("\n"):
-        raise InvalidDelivery("last line is incomplete")
-    lines = text.replace("\r\n", "\n").split("\n")[:-1]
-
+    *lines, unfinished = text.replace("\r\n", "\n").split("\n")
     metadata_lines = 0
     while metadata_lines < len(lines) and lines[metadata_lines].startswith("#"):
         metadata_lines += 1
+
+    # Together with row_count, this catches a file cut off at any point. Complete metadata lines are
+    # still read, so the manifest can say which station and day the file was for.
+    if unfinished or not lines:
+        with suppress(InvalidDelivery):
+            _read_metadata(lines[:metadata_lines], delivery)
+        raise InvalidDelivery("last line is incomplete")
     _read_metadata(lines[:metadata_lines], delivery)
 
     body = lines[metadata_lines:]

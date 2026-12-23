@@ -108,6 +108,33 @@ def land_timeline(data: Path, station: str, values: list[tuple | None]) -> None:
              delivery_text(day=str(day), delivery_id=delivery_id, values=rows, station=station))
 
 
+BAD = ("ERR", *GOOD[1:])
+
+# One day each: the files that arrive for it, as changes to a good file, and the expected status.
+STATUS_CASES = [
+    ("invalid value", [{"values": BAD}], "rejected_only"),
+    ("two rejected files", [{"values": BAD}, {"revision": 2, "values": BAD}], "rejected_only"),
+    ("cut off", [{"edit": lambda text: text[:-2]}], "rejected_only"),
+    ("unreadable date", [{"edit": lambda text: re.sub("date: .*", "date: unknown", text)}], "never_sent"),
+    ("unreadable station", [{"edit": lambda text: re.sub("station_id: .*", "station_id: ?", text)}], "never_sent"),
+    ("no file", [], "never_sent"),
+    ("rejected, then fixed", [{"values": BAD}, {}], "received"),
+    ("bad correction", [{}, {"revision": 2, "values": BAD}], "received"),
+    ("withdrawn, then a bad file", [{}, {"revision": 2, "hours": []}, {"revision": 3, "values": BAD}], "withdrawn"),
+]
+
+
+def land_status_cases(data: Path, station: str) -> None:
+    for offset, (_, files, _) in enumerate(STATUS_CASES):
+        day = str(date(2025, 1, 1) + timedelta(days=offset))
+        for number, changes in enumerate(files):
+            delivery_id = f"status-{offset}-{number}"
+            options = {key: value for key, value in changes.items() if key != "edit"}
+            text = delivery_text(day=day, delivery_id=delivery_id, station=station, **options)
+            text = changes.get("edit", lambda text: text)(text)
+            land(data / "landing", f"2025-02-{number + 1:02d}", delivery_id, text)
+
+
 def random_timelines() -> dict[str, tuple[str, list[tuple | None]]]:
     """Stations with different mixes of low, high and missing hours, so every branch is reached."""
     rng = random.Random(1)
@@ -136,7 +163,10 @@ def warehouses(tmp_path_factory) -> dict[str, Warehouse]:
     # Each example ends at the last hour of its only day, after hours that are all high. Stations 1
     # to 8 leave missing hours out, and stations 21 to 28 send them with a failed oxygen sensor.
     day = date(2025, 1, 1)
-    write_stations(root / "examples", {f"ST-{base + i:02d}": (day, day) for base in (1, 21) for i in range(8)})
+    stations = {f"ST-{base + i:02d}": (day, day) for base in (1, 21) for i in range(8)}
+    stations["ST-41"] = (day, day + timedelta(days=len(STATUS_CASES) - 1))
+    write_stations(root / "examples", stations)
+    land_status_cases(root / "examples", "ST-41")
     for base, missing in ((1, None), (21, ("", *GOOD[1:]))):
         values = {"L": ("3.99", *GOOD[1:]), "H": ("4.00", *GOOD[1:]), "-": missing}
         for i, example in enumerate(EXAMPLES):
@@ -219,6 +249,14 @@ def test_daily_table(warehouses):
         assert lowest == min(oxygen, default=None)
         for actual, column in zip((mean, *other_means), columns, strict=True):
             assert actual == (pytest.approx(float(sum(column) / len(column)), abs=0.00051) if column else None)
+
+
+@pytest.mark.parametrize("offset", range(len(STATUS_CASES)), ids=[case[0] for case in STATUS_CASES])
+def test_daily_status(warehouses, offset):
+    day = date(2025, 1, 1) + timedelta(days=offset)
+    assert warehouses["examples"].query(
+        f"select day_status from fct_environment_daily where station_id = 'ST-41' and measurement_date = '{day}'"
+    ) == [(STATUS_CASES[offset][2],)]
 
 
 def test_dates_cover_the_whole_period(warehouses):
@@ -355,7 +393,8 @@ def test_full_size(tmp_path):
     with connect(data) as connection:
         assert compare_hourly(connection, data) == (254_204, 0, 0)
         planted, extra = compare_events(connection, data)
-    assert warehouse.query("select count(*) from fct_environment_daily") == [(60 * 180,)]
+    statuses = dict(warehouse.query("select day_status, count(*) from fct_environment_daily group by all"))
+    assert statuses == {"received": 10_638, "never_sent": 108, "withdrawn": 54}
     # No target score: only that the comparison covers everything, and that no event is made up.
     assert len(planted) == 240
     assert extra == []

@@ -106,5 +106,16 @@ def test_rejected_file_keeps_readable_metadata():
     assert (delivery.station_id, delivery.revision, delivery.rows_in_file) == ("ST-01", 1, 24)
 
 
+def test_cut_off_file_keeps_its_complete_metadata_lines():
+    text = delivery_text()
+    delivery = parse(text[:-2])
+    assert (delivery.station_id, str(delivery.measurement_date), delivery.revision) == ("ST-01", "2025-01-01", 1)
+    # Cut inside the date, so only the station is known.
+    delivery = parse(text[: text.index("-01\n# revision")])
+    assert (delivery.error, delivery.station_id, delivery.measurement_date) == (
+        "last line is incomplete", "ST-01", None,
+    )
+
+
 def test_unreadable_bytes_are_rejected():
     assert parse_delivery(b"\xff\xfe\n").error == "not UTF-8 text"

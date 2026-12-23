@@ -23,8 +23,11 @@ rows instead of 254,204, and the test `assert_no_replaced_readings` fails.
 
 - `received`: the current delivery has readings.
 - `withdrawn`: the current delivery is empty.
-- `never_sent`: no delivery was accepted. This would also cover a day whose only files were
-  rejected, so check the manifest before chasing the sender.
+- `rejected_only`: at least one file arrived, but none were accepted. The manifest has the reasons.
+- `never_sent`: no file is known for the day.
+
+A rejected file only counts if its station and date could be read. If not, it cannot be tied to a
+day, so the day shows as `never_sent` and the file appears only in the manifest.
 
 `low_oxygen_hours` is 0 both when oxygen was fine and when there was no oxygen data. Read it together
 with `valid_oxygen_hours`.
