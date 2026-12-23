@@ -67,6 +67,15 @@ threshold is a choice made for invented data, not a scientific limit.
 
 Every delivery is recorded in the manifest, with a reason if it was not accepted.
 
+## Station list
+
+`reference/stations.csv` lists every station that should report, with its name, zone, depth in
+metres, and first and last date. It is the only source for which stations and dates are expected,
+so a day that was never sent can be recognised.
+
+Ingestion does not check the list. A reading from a station that is not on it is stored, and then
+fails a test when the tables are built.
+
 ## Reusing a revision number or delivery ID
 
 - **After a rejection: yes.** A fixed file can use the same revision number and delivery ID as its

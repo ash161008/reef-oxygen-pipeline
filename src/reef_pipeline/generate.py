@@ -1,6 +1,7 @@
 """Make synthetic delivery files, plus an answer key for checking the pipeline.
 
     landing/arrived=2025-01-02/D000001.csv   what the pipeline sees
+    reference/stations.csv                   the stations that should be reporting
     truth/planted_events.csv                 low-oxygen events and short dips, before any faults
     truth/injected_faults.csv                every deliberate fault and the status it should get
     truth/expected_accepted_readings.csv     every reading that should end up stored
@@ -34,6 +35,7 @@ FAULT_RATES = {
     "conflicting_revision": 0.005,
     "withdrawal": 0.005,
 }
+ZONES = {"Lagoon": (2, 6), "Reef crest": (4, 10), "Outer slope": (12, 25)}  # depth range in metres
 BAD_CORRECTIONS = ("not a number", "out of range", "too many decimals", "repeated hour")
 
 Row = tuple[int, tuple[str, ...]]  # hour of day, then one text value per measurement
@@ -188,10 +190,11 @@ class _Deliveries:
 
 def generate(config: Config, out: Path) -> None:
     out = Path(out)
-    landing, truth = out / "landing", out / "truth"
-    if landing.exists() or truth.exists():
+    landing, reference, truth = out / "landing", out / "reference", out / "truth"
+    if landing.exists() or reference.exists() or truth.exists():
         raise FileExistsError(f"{out} already holds generated data. Delete it or choose another folder.")
     truth.mkdir(parents=True)
+    reference.mkdir()
 
     simulation = simulate(config)
     rng = random.Random(f"{config.seed}/faults")
@@ -202,6 +205,11 @@ def generate(config: Config, out: Path) -> None:
             rows = [(hour, readings[day * 24 + hour]) for hour in range(24)]
             _deliver_day(deliveries, station, day, rows, faults.get((station, day)), rng)
 
+    _write_csv(
+        reference / "stations.csv",
+        ("station_id", "station_name", "zone", "depth_m", "first_date", "last_date"),
+        _station_list(config),
+    )
     _write_csv(
         truth / "planted_events.csv",
         ("station_id", "kind", "start_utc", "first_normal_hour_utc", "hours"),
@@ -222,6 +230,17 @@ def generate(config: Config, out: Path) -> None:
         ("station_id", *CSV_COLUMNS, "revision", "delivery_id"),
         deliveries.expected,
     )
+
+
+def _station_list(config: Config) -> list[tuple]:
+    rng = random.Random(f"{config.seed}/stations")
+    last_date = config.start + timedelta(days=config.days - 1)
+    rows = []
+    for number in range(1, config.stations + 1):
+        zone = list(ZONES)[(number - 1) % len(ZONES)]
+        name = f"{zone} {(number - 1) // len(ZONES) + 1}"
+        rows.append((f"ST-{number:02d}", name, zone, rng.randint(*ZONES[zone]), config.start, last_date))
+    return rows
 
 
 def _choose_faults(simulation: Simulation, rng: random.Random) -> dict[tuple[str, int], str]:

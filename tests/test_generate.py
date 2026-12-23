@@ -61,6 +61,13 @@ def test_oxygen_follows_a_day_night_cycle():
     assert average(15) - average(3) > 1.5
 
 
+def test_station_list_covers_every_station(data):
+    stations = read_csv(data / "reference/stations.csv")
+    assert [row["station_id"] for row in stations] == ["ST-01", "ST-02", "ST-03", "ST-04"]
+    assert {(row["first_date"], row["last_date"]) for row in stations} == {("2025-01-01", "2025-01-14")}
+    assert len({row["station_name"] for row in stations}) == 4
+
+
 def test_every_fault_is_included(data):
     assert {row["fault"] for row in read_csv(data / "truth/injected_faults.csv")} == set(FAULT_RATES)
 
