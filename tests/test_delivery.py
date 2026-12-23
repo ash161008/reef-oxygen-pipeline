@@ -50,6 +50,7 @@ def test_threshold_is_exact(oxygen, is_low):
     (delivery_text(values=("nan", *GOOD[1:])), "not a number"),
     (delivery_text(values=("6_5", *GOOD[1:])), "not a number"),
     (delivery_text(values=("99.99", *GOOD[1:])), "out of range"),
+    (delivery_text(values=("-0.01", *GOOD[1:])), "out of range"),
     (delivery_text(values=("3.996", *GOOD[1:])), "more than 2 decimals"),
     (delivery_text(values=GOOD[1:]), "expected 5 values"),
     (delivery_text(hours=[3, 3]), "appears twice"),

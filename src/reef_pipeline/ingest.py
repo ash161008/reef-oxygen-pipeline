@@ -2,6 +2,8 @@
 
 import argparse
 import hashlib
+import re
+import sys
 from collections import Counter
 from datetime import UTC, date, datetime
 from itertools import batched
@@ -12,6 +14,8 @@ import pyarrow as pa
 from .contract import CSV_COLUMNS
 from .delivery import Delivery, parse_delivery
 from .store import Store
+
+ARRIVAL_FOLDER = re.compile(r"arrived=([0-9]{4}-[0-9]{2}-[0-9]{2})")
 
 
 class Accepted:
@@ -51,6 +55,10 @@ def ingest(landing: Path, store: Store, batch_size: int = 2000) -> Counter:
     landing = Path(landing)
     if not landing.is_dir():
         raise FileNotFoundError(f"no landing folder at {landing}")
+    files, ignored = find_deliveries(landing)
+    if ignored:
+        shown = ", ".join(ignored[:5]) + (", ..." if len(ignored) > 5 else "")
+        print(f"Warning: ignoring {len(ignored)} item(s) that are not delivery files: {shown}", file=sys.stderr)
     counts = Counter()
     with store.lock():
         store.discard_uncommitted()
@@ -59,8 +67,7 @@ def ingest(landing: Path, store: Store, batch_size: int = 2000) -> Counter:
         seen = dict(zip(manifest["path"].to_pylist(), manifest["file_sha256"].to_pylist(), strict=True))
         batch_id = max(store.committed_batches(), default=0)
 
-        # Sorting by path means by arrival date, then by file name.
-        new_files = [p for p in sorted(landing.glob("arrived=*/*.csv")) if not _already_loaded(p, landing, seen)]
+        new_files = [path for path in files if not _already_loaded(path, landing, seen)]
         for paths in batched(new_files, batch_size, strict=False):
             batch_id += 1
             readings, entries = _process(paths, landing, batch_id, accepted)
@@ -69,12 +76,42 @@ def ingest(landing: Path, store: Store, batch_size: int = 2000) -> Counter:
     return counts
 
 
+def find_deliveries(landing: Path) -> tuple[list[Path], list[str]]:
+    """Return the delivery files in loading order, and the names of everything else."""
+    files, ignored = [], []
+    # Sorting by path means by arrival date, then by file name.
+    for item in sorted(landing.iterdir()):
+        if not item.is_dir():
+            ignored.append(item.name)
+            continue
+        _arrival_date(item)  # stops here if the folder is badly named
+        for path in sorted(item.iterdir()):
+            if path.suffix == ".csv" and path.is_file():
+                files.append(path)
+            else:
+                ignored.append(path.relative_to(landing).as_posix())
+    return files, ignored
+
+
+def _arrival_date(folder: Path) -> date:
+    match = ARRIVAL_FOLDER.fullmatch(folder.name)
+    try:
+        return date.fromisoformat(match[1])
+    except (TypeError, ValueError):  # the name does not match, or the date is impossible
+        raise ValueError(
+            f"badly named arrival folder: {folder}. Expected a name like arrived=2025-01-31. Nothing was loaded."
+        ) from None
+
+
 def _already_loaded(path: Path, landing: Path, seen: dict[str, str]) -> bool:
     name = path.relative_to(landing).as_posix()
     if name not in seen:
         return False
     if hashlib.sha256(path.read_bytes()).hexdigest() != seen[name]:
-        raise RuntimeError(f"{name} changed after it was loaded. Original files must never change.")
+        raise RuntimeError(
+            f"{name} changed after it was loaded. Original files must never change. Nothing was loaded. "
+            f"The original had SHA-256 {seen[name]}. See 'If a loaded file changes' in docs/data-contract.md."
+        )
     return True
 
 
@@ -108,7 +145,7 @@ def _process(paths: tuple[Path, ...], landing: Path, batch_id: int, accepted: Ac
                 "delivery_id": delivery.delivery_id,
                 "readings_sha256": delivery.readings_sha256,
                 "produced_at": delivery.produced_at,
-                "arrived_on": date.fromisoformat(path.parent.name.removeprefix("arrived=")),
+                "arrived_on": _arrival_date(path.parent),
                 "ingested_at": ingested_at,
                 "rows_in_file": delivery.rows_in_file,
                 "rows_stored": len(rows),

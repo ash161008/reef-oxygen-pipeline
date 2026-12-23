@@ -23,6 +23,20 @@ All six metadata lines are required. `row_count` is the number of reading rows, 
 says `0`. Every file must end with a newline. A file that fails either check is rejected, which
 means a file cut off at any point is caught.
 
+## Sending a file
+
+1. Write it in its arrival folder under a temporary name ending in `.tmp`, such as
+   `D000001.csv.tmp`.
+2. When it is complete, rename it to end in `.csv`.
+
+The rename is required. Without it, ingestion could read a half-written file, reject it, and then
+stop on the next run because the finished file no longer matches what was read.
+
+- An arrival folder whose name is not `arrived=` and a real date stops the run before anything is
+  loaded.
+- Anything else that is not a `.csv` file in an arrival folder is ignored, with a warning. That
+  includes `.tmp` files, so a warning about one can simply mean it is still being written.
+
 ## Measurements
 
 | Column | Unit | Decimals | Accepted range |
@@ -61,6 +75,22 @@ Every delivery is recorded in the manifest, with a reason if it was not accepted
   them accepted.
 - **After acceptance: no.** A correction needs a higher revision and a new delivery ID.
 - **An exact resend is fine.** It keeps its delivery ID and is recorded as a duplicate.
+
+## If a loaded file changes
+
+Ingestion compares every loaded file with the SHA-256 hash in the manifest. If one has changed, it
+stops before loading anything, and names the file and its original hash. What is already stored is
+not affected. To recover:
+
+1. Move the changed copy out of the landing folder, and keep it.
+2. Put the original back from a backup or the sender, at the same path. Check that
+   `shasum -a 256 <file>` prints the hash from the message.
+3. If the change was a real correction, send it as a new file with a higher revision and a new
+   delivery ID.
+4. Run ingestion again.
+
+If the original is lost, do step 1 and leave the path empty. Ingestion will run and the stored
+readings stay valid, but they can no longer be rebuilt from the original files.
 
 ## When arrival order matters
 

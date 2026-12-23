@@ -223,8 +223,45 @@ def test_changed_original_stops_the_run(landing, store):
     land(landing, "2025-01-02", "D1", delivery_text())
     ingest(landing, store)
     land(landing, "2025-01-02", "D1", delivery_text(values=CHANGED))
-    with pytest.raises(RuntimeError, match="must never change"):
+    land(landing, "2025-01-03", "D2", delivery_text(day="2025-01-02", delivery_id="D2"))
+    before = stored(store)
+    with pytest.raises(RuntimeError, match=f"must never change.*{manifest(store)[0]['file_sha256']}"):
         ingest(landing, store)
+    assert stored(store) == before
+
+
+@pytest.mark.parametrize("original_found", [True, False])
+def test_recovering_after_a_loaded_file_changed(landing, store, original_found):
+    path = land(landing, "2025-01-02", "D1", delivery_text())
+    ingest(landing, store)
+    before = stored(store)
+    path.unlink()  # the changed copy is moved away
+    if original_found:
+        land(landing, "2025-01-02", "D1", delivery_text())
+    assert not ingest(landing, store)
+    assert stored(store) == before
+
+
+@pytest.mark.parametrize("name", ["arrived=2025-13-01", "arrived=20250103", "arived=2025-01-03", "2025-01-03"])
+def test_badly_named_arrival_folder_stops_before_loading(landing, store, name):
+    land(landing, "2025-01-02", "D1", delivery_text())
+    (landing / name).mkdir()
+    with pytest.raises(ValueError, match=f"badly named arrival folder: .*{name}"):
+        ingest(landing, store)
+    assert not store.root.exists()
+
+
+def test_ignored_files_are_reported(landing, store, capsys):
+    path = land(landing, "2025-01-02", "D1", delivery_text())
+    ingest(landing, store)
+    assert capsys.readouterr().err == ""
+    (path.parent / "D2.csv.tmp").touch()
+    (path.parent / "D3.CSV").touch()
+    (landing / "notes.txt").touch()
+    ingest(landing, store)
+    warning = capsys.readouterr().err
+    assert "ignoring 3 item(s)" in warning
+    assert all(name in warning for name in ("arrived=2025-01-02/D2.csv.tmp", "D3.CSV", "notes.txt"))
 
 
 def test_only_one_ingest_at_a_time(landing, store):
@@ -272,3 +309,32 @@ def test_interrupted_write_recovers(tmp_path, landing, store, monkeypatch, crash
     assert stored(store) == stored(clean)
     names = lambda s: sorted(p.relative_to(s.root) for p in s.root.rglob("*") if p.is_file())
     assert names(store) == names(clean)
+
+
+def test_interrupted_write_recovers_with_a_different_batch_size(landing, store, monkeypatch):
+    """The first batch of the rerun reuses the crashed batch's number, but holds different files.
+
+    If the leftovers were not deleted, committing that batch would bring them back to life.
+    """
+    land(landing, "2025-03-01", "D1", delivery_text(day="2025-02-01"))
+    land(landing, "2025-03-02", "D2", delivery_text(day="2025-01-01", delivery_id="D2"))
+
+    real_replace, calls = os.replace, 0
+
+    def crash_on_second_rename(source, target):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise Crash
+        real_replace(source, target)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", crash_on_second_rename)
+        with pytest.raises(Crash):
+            ingest(landing, store, batch_size=2)
+    # January was written, February was not, and there is no manifest.
+    assert [p.parent.name for p in store.readings.rglob("batch-*.parquet")] == ["month=2025-01"]
+    assert store.committed_batches() == []
+
+    ingest(landing, store, batch_size=1)
+    assert sorted(store.read_readings()["delivery_id"].to_pylist()) == ["D1"] * 24 + ["D2"] * 24
