@@ -1,0 +1,25 @@
+name: reef_oxygen
+version: "1.0"
+profile: reef_oxygen
+
+model-paths: ["models"]
+test-paths: ["tests"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+vars:
+  # The low-oxygen event rule. These are choices made for invented data, not scientific limits.
+  low_oxygen_mg_l: 4.00 # an hour is low when oxygen is below this
+  low_hours_to_confirm: 6 # this many low hours start an event
+  high_hours_to_end: 2 # this many consecutive high hours end it
+  missing_hours_to_lose: 3 # this many consecutive missing hours break it
+
+models:
+  reef_oxygen:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: table

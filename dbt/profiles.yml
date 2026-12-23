@@ -1,0 +1,7 @@
+reef_oxygen:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('REEF_DATA', 'data') }}/warehouse.duckdb"
+      threads: 4

@@ -4,7 +4,12 @@ version = "0.1.0"
 description = "Synthetic reef sensor readings, ingested safely into Parquet"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
-dependencies = ["pyarrow>=27,<28"]
+dependencies = [
+    "dbt-core>=1.12,<1.13",
+    "dbt-duckdb>=1.12,<1.13",
+    "duckdb>=2.0,<2.1",
+    "pyarrow>=27,<28",
+]
 
 [dependency-groups]
 dev = ["pytest>=8"]
@@ -18,3 +23,5 @@ packages = ["src/reef_pipeline"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["full: builds the full-size dataset (run with: pytest -m full)"]
+addopts = "-m 'not full'"

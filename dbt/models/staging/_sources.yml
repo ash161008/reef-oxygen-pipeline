@@ -1,0 +1,18 @@
+sources:
+  - name: ingested
+    description: Written by reef_pipeline.ingest. See docs/data-contract.md.
+    tables:
+      - name: manifest
+        description: One row per delivery file, with what was decided about it.
+        config:
+          external_location: "read_parquet('{{ env_var('REEF_DATA', 'data') }}/ingested/manifest/batch-*.parquet')"
+      - name: readings
+        description: Every accepted revision. May also hold leftovers from an interrupted run.
+        config:
+          external_location: "read_parquet('{{ env_var('REEF_DATA', 'data') }}/ingested/readings/*/batch-*.parquet', hive_partitioning = false)"
+  - name: reference
+    tables:
+      - name: stations
+        description: The stations and dates that should be reporting.
+        config:
+          external_location: "read_csv('{{ env_var('REEF_DATA', 'data') }}/reference/stations.csv', all_varchar = true)"

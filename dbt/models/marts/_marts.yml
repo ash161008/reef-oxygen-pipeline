@@ -1,0 +1,96 @@
+models:
+  - name: dim_station
+    description: One row per station on the station list.
+    columns:
+      - name: station_id
+        data_tests: [unique, not_null]
+      - name: zone
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Lagoon", "Reef crest", "Outer slope"]
+      - name: depth_m
+        description: Depth in metres.
+        data_tests: [not_null]
+
+  - name: dim_date
+    description: One row per date, from the first to the last expected by any station.
+    columns:
+      - name: date_day
+        data_tests: [unique, not_null]
+
+  - name: fct_environment_hourly
+    description: One row per station and hour that has a current reading. A missing hour has no row.
+    data_tests:
+      - unique_together:
+          arguments:
+            columns: [station_id, measured_at_utc]
+    columns:
+      - name: station_id
+        data_tests:
+          - not_null
+          - relationships:
+              name: reading_station_is_on_station_list
+              arguments:
+                to: ref('dim_station')
+                field: station_id
+      - name: measurement_date
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_day
+      - name: measured_at_utc
+        data_tests: [not_null]
+      - name: oxygen_mg_l
+        description: Dissolved oxygen in mg/L. Null when the sensor failed.
+      - name: is_low_oxygen
+        description: Oxygen is below the low_oxygen_mg_l setting. Null when oxygen is null.
+      - name: temperature_c
+        description: Water temperature in degrees Celsius. Null when the sensor failed.
+      - name: salinity_psu
+        description: Salinity in PSU. Null when the sensor failed.
+      - name: nitrate_umol_l
+        description: Nitrate in umol/L. Null when the sensor failed.
+      - name: delivery_id
+        description: The delivery this reading came from.
+        data_tests: [not_null]
+
+  - name: fct_environment_daily
+    description: One row for every station and expected date, even when there is no data.
+    data_tests:
+      - unique_together:
+          arguments:
+            columns: [station_id, measurement_date]
+    columns:
+      - name: station_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_station')
+                field: station_id
+      - name: measurement_date
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_day
+      - name: day_status
+        description: >
+          received: the current delivery has readings. withdrawn: the current delivery is empty.
+          never_sent: no delivery was accepted.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["received", "never_sent", "withdrawn"]
+      - name: reported_hours
+        description: Hours with a row, even if some sensors failed.
+      - name: valid_oxygen_hours
+        description: Hours with an oxygen value. Check this before reading anything into low_oxygen_hours.
+      - name: low_oxygen_hours
+        description: Hours seen to be low. Zero can also mean there was no oxygen data.
+

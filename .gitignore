@@ -1,5 +1,8 @@
 # Generated data: rebuild it with the commands in the README
 /data/
+/dbt/target/
+/dbt/logs/
+/dbt/.user.yml
 
 .venv/
 __pycache__/
