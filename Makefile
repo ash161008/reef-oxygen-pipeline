@@ -1,0 +1,44 @@
+# Everything runs with the exact package versions in uv.lock.
+RUN := uv run --locked
+KEY := truth/expected_accepted_readings.csv
+
+.PHONY: all full test check-rerun clean pipeline
+
+# The whole pipeline on the small dataset: 4 stations, 14 days.
+all:
+	@$(MAKE) --no-print-directory pipeline SIZE=small
+
+# The same on the full dataset: 60 stations, 180 days.
+full:
+	@$(MAKE) --no-print-directory pipeline SIZE=full
+
+test:
+	$(RUN) pytest
+
+pipeline: data/$(SIZE)/$(KEY)
+	$(RUN) python -m reef_pipeline.ingest --landing data/$(SIZE)/landing --store data/$(SIZE)/ingested
+	REEF_DATA=data/$(SIZE) $(RUN) dbt build --project-dir dbt --profiles-dir dbt
+	$(RUN) python -m reef_pipeline.evaluate --data data/$(SIZE)
+
+# Generate only if the data is not there yet. This is the last file the generator writes.
+data/%/$(KEY):
+	$(RUN) python -m reef_pipeline.generate --size $* --out data/$*
+
+# Run "make all" first. Fails if a second ingest adds or changes any stored file.
+check-rerun:
+	@find data/small/ingested -type f -exec shasum -a 256 {} + | sort > data/small/before.txt
+	@test -s data/small/before.txt
+	$(RUN) python -m reef_pipeline.ingest --landing data/small/landing --store data/small/ingested
+	@find data/small/ingested -type f -exec shasum -a 256 {} + | sort | diff data/small/before.txt - \
+		&& echo "The second ingest added nothing."
+
+# Deletes only what the commands above create. Your own files in data/ are left alone.
+clean:
+	rm -rf dbt/target dbt/logs
+	@for size in small full; do \
+		for name in landing reference truth ingested before.txt warehouse.duckdb warehouse.duckdb.wal; do \
+			rm -rf "data/$$size/$$name"; \
+		done; \
+		rmdir "data/$$size" 2>/dev/null || true; \
+	done
+	@rmdir data 2>/dev/null || true
