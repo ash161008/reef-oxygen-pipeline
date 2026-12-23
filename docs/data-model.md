@@ -14,6 +14,9 @@ dbt reads the ingested Parquet files and builds these tables in DuckDB. All time
 A date is expected once a file that arrived later is in the manifest, because a day's file arrives the
 day after at the earliest. Dates still to come are not reported as missing.
 
+Arrival folders dated after today do not count for this. Their files are stored, but wait until their day
+is expected. Today is the real UTC date, or the one in `REEF_TODAY` (`make all TODAY=2025-01-15`).
+
 ## What each run updates
 
 The hourly and daily tables are incremental. The others are small or, for events, need the whole
@@ -21,8 +24,8 @@ timeline, and are rebuilt in full.
 
 - **Hourly:** readings whose delivery no longer counts are deleted, then readings of new current
   deliveries are added. The delete is what makes a withdrawal work, as it brings no rows of its own.
-- **Daily:** a day is replaced if its status or its current delivery changed. This includes days where
-  only a rejected file arrived.
+- **Daily:** a day is replaced if its status or its current delivery changed, or if its hourly rows are
+  newer than its daily row. This includes days where only a rejected file arrived.
 
 Each run compares the tables with the manifest instead of remembering when it last ran. A run that
 stops halfway is therefore finished by the next one. Each table changes in one transaction, but the
@@ -31,7 +34,10 @@ one until the next run.
 
 `updated_at_utc` shows which run wrote a row. It is the only column that a full rebuild changes.
 
-Changing `low_oxygen_mg_l` does not update existing hourly rows. Run `make rebuild` afterwards.
+After a change to `low_oxygen_mg_l`, the next run replaces the readings marked with the old threshold and
+the days they belong to, even if an earlier attempt stopped halfway. The test
+`assert_daily_matches_hourly` fails if the two tables ever disagree about reported, valid or low hours,
+or the lowest oxygen.
 
 `tests/test_incremental.py` checks that incremental results equal a full rebuild for three arrival
 orders, after two kinds of interrupted run, and after a correction, a withdrawal and a rejected file.
@@ -60,16 +66,17 @@ with `valid_oxygen_hours`.
 ## Run report
 
 `python -m reef_pipeline.report` compares the tables with a snapshot from the last report. If a run
-stops halfway, the next report therefore covers its work too. dbt writes `build_status` last, and only
-if every other table and its tests succeed. The report refuses to run when that is behind the manifest.
+stops halfway, the next report therefore covers its work too. Every dbt run clears `build_status` first,
+and fills it in at the end only if every table was built and every test passed. The report refuses to run
+when it is empty or behind the manifest, so also after `dbt run` or `dbt build --select`.
 
 - **Files** are counted by status. Accepted files that a newer revision overrides are pointed out.
 - **Days** are changed if their status or current delivery changed, and added when they become expected.
 - **Events** are identified by station and first low hour. If a correction moves the start, the report
   shows one event removed and one added.
 - **Quiet** stations have no file at all for the latest expected day. A rejected file counts as a sign
-  of life. The latest expected day comes from the files, so if every station stops at once, the report
-  does not notice.
+  of life. The latest expected day comes from the files, so if every station stops at once, no
+  station is listed. With `--today`, the report then warns that nothing arrived that day.
 
 ## Event rule
 

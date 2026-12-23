@@ -3,8 +3,8 @@
 -- Joining on delivery_id also keeps out readings from interrupted runs: their deliveries are not in
 -- the manifest.
 --
--- Incremental: readings whose delivery has been replaced or withdrawn are deleted, then readings
--- from deliveries that are not here yet are added. This compares the table with the manifest, not
+-- Incremental: readings whose delivery has been replaced or withdrawn are deleted, and so are those
+-- marked with an old threshold. Then readings from deliveries that are not here are added. This compares the table with the manifest, not
 -- with the time of the last run, so a run that stopped halfway is repaired by the next one.
 {{ config(
     materialized='incremental',

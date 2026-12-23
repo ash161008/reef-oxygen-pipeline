@@ -147,9 +147,3 @@ models:
         description: Hours with no oxygen value, up to the end or, without a known end, the last reading.
       - name: min_oxygen_mg_l
         description: Lowest oxygen seen during the event.
-
-  - name: build_status
-    description: One row, written last. Shows which ingested batches the other tables include.
-    columns:
-      - name: last_batch
-        data_tests: [not_null]

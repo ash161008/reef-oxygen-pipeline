@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 
 from .ingest import ingest
@@ -16,17 +17,18 @@ from .store import Store
 DBT_PROJECT = Path("dbt")
 
 
-def daily_run(data: Path) -> Report:
-    """Ingest whatever is new, update the tables, and report."""
+def daily_run(data: Path, today: date | None = None) -> Report:
+    """Ingest whatever is new, update the tables, and report. Uses the real date unless given another."""
     ingest(data / "landing", Store(data / "ingested"))
-    dbt_build(data)
-    return report(data)
+    dbt_build(data, today=today)
+    return report(data, today)
 
 
-def dbt_build(data: Path, *options: str) -> None:
+def dbt_build(data: Path, *options: str, today: date | None = None) -> None:
     command = [Path(sys.executable).with_name("dbt"), "build", *options, "--project-dir", DBT_PROJECT,
                "--profiles-dir", DBT_PROJECT, "--target-path", (data / "dbt-target").absolute()]
-    env = os.environ | {"REEF_DATA": str(data), "DBT_LOG_PATH": str(data / "dbt-logs")}
+    env = os.environ | {"REEF_DATA": str(data), "DBT_LOG_PATH": str(data / "dbt-logs"),
+                        "REEF_TODAY": str(today or "")}
     done = subprocess.run(command, env=env, capture_output=True, text=True)
     if done.returncode:
         raise RuntimeError(f"dbt build failed:\n{done.stdout}{done.stderr}")
@@ -37,7 +39,8 @@ def replay(source: Path, out: Path) -> Iterator[tuple[str, Report]]:
     shutil.copytree(source / "reference", out / "reference")
     for folder in sorted((source / "landing").glob("arrived=*")):
         shutil.copytree(folder, out / "landing" / folder.name)
-        yield folder.name.removeprefix("arrived="), daily_run(out)
+        day = folder.name.removeprefix("arrived=")
+        yield day, daily_run(out, date.fromisoformat(day))
 
 
 def main() -> None:

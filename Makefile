@@ -3,6 +3,9 @@ RUN := uv run --locked
 KEY := truth/expected_accepted_readings.csv
 SIZE ?= small
 
+# Run as if it were another day, for example: make all TODAY=2025-01-15. The default is the real date.
+TODAY ?=
+
 .PHONY: all full hard test lint check-rerun rebuild replay demo benchmark clean pipeline
 
 # The whole pipeline on the small dataset: 4 stations, 14 days.
@@ -25,14 +28,18 @@ lint:
 
 pipeline: data/$(SIZE)/$(KEY)
 	$(RUN) python -m reef_pipeline.ingest --landing data/$(SIZE)/landing --store data/$(SIZE)/ingested
-	REEF_DATA=data/$(SIZE) $(RUN) dbt build --project-dir dbt --profiles-dir dbt
-	$(RUN) python -m reef_pipeline.report --data data/$(SIZE)
+	REEF_DATA=data/$(SIZE) REEF_TODAY=$(TODAY) $(RUN) dbt build --project-dir dbt --profiles-dir dbt
+	$(RUN) python -m reef_pipeline.report --data data/$(SIZE) $(if $(TODAY),--today $(TODAY))
+ifeq ($(TODAY),)
 	$(RUN) python -m reef_pipeline.evaluate --data data/$(SIZE)
+else
+	@echo "Not compared with the answer key, which covers the whole period."
+endif
 
-# Throw the tables away and build them again from the ingested files. Needed after changing a setting
-# or the columns of a table. For the full dataset: make rebuild SIZE=full
+# Throw the tables away and build them again from the ingested files. Needed after changing the
+# columns of a table. For the full dataset: make rebuild SIZE=full
 rebuild:
-	REEF_DATA=data/$(SIZE) $(RUN) dbt build --full-refresh --project-dir dbt --profiles-dir dbt
+	REEF_DATA=data/$(SIZE) REEF_TODAY=$(TODAY) $(RUN) dbt build --full-refresh --project-dir dbt --profiles-dir dbt
 
 # Generate only if the data is not there yet. This is the last file the generator writes.
 data/%/$(KEY):

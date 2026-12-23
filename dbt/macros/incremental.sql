@@ -5,6 +5,11 @@
 {% if is_incremental() %}
 delete from {{ this }}
 where delivery_id not in (select delivery_id from {{ ref('int_current_deliveries') }})
+    -- The threshold has changed since these were written. Whole deliveries go, so whole ones are added.
+    or delivery_id in (
+        select delivery_id from {{ this }}
+        where is_low_oxygen is distinct from (oxygen_mg_l < {{ var('low_oxygen_mg_l') }})
+    )
 {% endif %}
 {% endmacro %}
 
