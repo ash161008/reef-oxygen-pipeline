@@ -55,6 +55,19 @@ def test_low_oxygen_happens_exactly_where_it_was_planted():
     assert sum(p.ongoing_at_end for p in simulation.planted) == 1
 
 
+def test_hard_size_is_only_ambiguous_because_of_noise():
+    without_noise = simulate(replace(SIZES["hard"], oxygen_noise=0))
+    planted = {(p.station_id, h) for p in without_noise.planted for h in range(p.first_low, p.first_low + p.hours)}
+    low = lambda run: {(s, h) for s, hours in run.readings.items() for h, row in enumerate(hours) if float(row[0]) < 4}
+    assert low(without_noise) == planted
+    assert {p.hours for p in without_noise.planted if p.kind == "event"} == set(range(6, 19))
+    assert {p.hours for p in without_noise.planted if p.kind == "short_dip"} == {3, 4, 5}
+
+    noisy = simulate(SIZES["hard"])
+    assert noisy.planted == without_noise.planted
+    assert low(noisy) - planted and planted - low(noisy)  # wrong in both directions
+
+
 def test_oxygen_follows_a_day_night_cycle():
     hours = simulate(replace(SMALL, events_per_station=0, dips_per_station=0)).readings["ST-01"]
     average = lambda hour: sum(float(row[0]) for row in hours[hour::24]) / SMALL.days

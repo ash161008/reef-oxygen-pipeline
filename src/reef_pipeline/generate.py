@@ -49,15 +49,24 @@ class Config:
     start: date = date(2025, 1, 1)
     events_per_station: int = 4
     dips_per_station: int = 6
+    event_hours: tuple[int, int] = (8, 30)  # shortest and longest
+    dip_hours: tuple[int, int] = (1, 5)
+    near_threshold: bool = False  # True puts oxygen close to 4 mg/L; see _oxygen_near_threshold
+    oxygen_noise: float = 0.25  # sensor noise in mg/L, used only near the threshold
 
 
-SIZES = {"full": Config(), "small": Config(stations=4, days=14, events_per_station=2, dips_per_station=3)}
+SIZES = {
+    "full": Config(),
+    "small": Config(stations=4, days=14, events_per_station=2, dips_per_station=3),
+    "hard": Config(stations=30, days=90, events_per_station=6, dips_per_station=6,
+                   event_hours=(6, 18), dip_hours=(3, 5), near_threshold=True),
+}
 
 
 @dataclass(frozen=True)
 class Planted:
     station_id: str
-    kind: str  # "event" lasts 8 to 30 hours, "short_dip" lasts 1 to 5
+    kind: str  # an "event" lasts at least six hours, a "short_dip" less
     first_low: int  # hours since the start of the simulation
     hours: int
     ongoing_at_end: bool = False
@@ -80,7 +89,11 @@ def simulate(config: Config) -> Simulation:
         planted = _plant(config, station, rng, event_at_end=number == 1)
         low_hours = {h for p in planted for h in range(p.first_low, p.first_low + p.hours)}
         result.planted.extend(planted)
-        result.readings[station] = _station_readings(config.days * 24, low_hours, rng)
+        readings = _station_readings(config.days * 24, low_hours, rng)
+        if config.near_threshold:
+            oxygen = _oxygen_near_threshold(config, station, planted)
+            readings = [(value, *others) for value, (_, *others) in zip(oxygen, readings, strict=True)]
+        result.readings[station] = readings
     return result
 
 
@@ -100,7 +113,7 @@ def _plant(config: Config, station: str, rng: random.Random, event_at_end: bool)
 
     planted = []
     for index, kind in enumerate(kinds):
-        hours = rng.randint(8, 30) if kind == "event" else rng.randint(1, 5)
+        hours = rng.randint(*(config.event_hours if kind == "event" else config.dip_hours))
         if event_at_end and kind == "event" and index == len(kinds) - 1:
             planted.append(Planted(station, kind, total - hours, hours, ongoing_at_end=True))
         else:
@@ -129,6 +142,32 @@ def _station_readings(total_hours: int, low_hours: set[int], rng: random.Random)
             max(0.0, usual_nitrate + rng.gauss(0, 0.05)),
         )
         readings.append(tuple(f"{v:.{m.decimals}f}" for v, m in zip(values, MEASUREMENTS, strict=True)))
+    return readings
+
+
+def _oxygen_near_threshold(config: Config, station: str, planted: list[Planted]) -> list[str]:
+    """Hourly oxygen as a noisy sensor would report it.
+
+    The true value is below 4 mg/L exactly in the planted hours, where it is 2.9 to 3.9. In the three
+    hours before and after, it is at most 4.1, 4.2 and 4.3, nearest first. Otherwise it is at least
+    4.2. Noise then pushes some readings to the wrong side.
+    """
+    rng = random.Random(f"{config.seed}/{station}/near-threshold")
+    usual = rng.uniform(5.2, 6.4)
+    depth, edge = {}, {}
+    for p in planted:
+        for distance in (3, 2, 1):
+            edge[p.first_low - distance] = edge[p.first_low + p.hours - 1 + distance] = 4 + distance / 10
+        level = rng.uniform(3.1, 3.7)
+        depth.update(dict.fromkeys(range(p.first_low, p.first_low + p.hours), level))
+    readings = []
+    for hour in range(config.days * 24):
+        daily_cycle = math.sin(2 * math.pi * (hour % 24 - 9) / 24)
+        if hour in depth:
+            true_value = depth[hour] + 0.2 * daily_cycle
+        else:
+            true_value = min(usual + daily_cycle, edge.get(hour, math.inf))
+        readings.append(f"{true_value + rng.gauss(0, config.oxygen_noise):.2f}")
     return readings
 
 
