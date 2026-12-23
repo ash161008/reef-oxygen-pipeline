@@ -9,6 +9,7 @@ dbt reads the ingested Parquet files and builds these tables in DuckDB. All time
 | `fct_environment_hourly` | a station and hour with a current reading | manifest, readings |
 | `fct_environment_daily` | a station and expected date, even with no data | hourly table, station list |
 | `fct_oxygen_events` | a low-oxygen event at one station | hourly table, station list |
+| `build_status` | the last ingested batch the other tables include | manifest |
 
 A date is expected once a file that arrived later is in the manifest, because a day's file arrives the
 day after at the earliest. Dates still to come are not reported as missing.
@@ -55,6 +56,20 @@ day, so the day shows as `never_sent` and the file appears only in the manifest.
 
 `low_oxygen_hours` is 0 both when oxygen was fine and when there was no oxygen data. Read it together
 with `valid_oxygen_hours`.
+
+## Run report
+
+`python -m reef_pipeline.report` compares the tables with a snapshot from the last report. If a run
+stops halfway, the next report therefore covers its work too. dbt writes `build_status` last, and only
+if every other table and its tests succeed. The report refuses to run when that is behind the manifest.
+
+- **Files** are counted by status. Accepted files that a newer revision overrides are pointed out.
+- **Days** are changed if their status or current delivery changed, and added when they become expected.
+- **Events** are identified by station and first low hour. If a correction moves the start, the report
+  shows one event removed and one added.
+- **Quiet** stations have no file at all for the latest expected day. A rejected file counts as a sign
+  of life. The latest expected day comes from the files, so if every station stops at once, the report
+  does not notice.
 
 ## Event rule
 
