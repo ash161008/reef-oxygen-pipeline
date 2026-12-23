@@ -1,0 +1,13 @@
+{
+  "about": "Examples of the low-oxygen event rule, for the detector built in a later stage. L is below 4.00 mg/L, H is at or above 4.00, - is missing. Hours count from 1.",
+  "examples": [
+    {"pattern": "LLLLLL", "event": {"start_hour": 1, "confirmed_hour": 6, "status": "active"}},
+    {"pattern": "LLL--LLL", "event": {"start_hour": 1, "confirmed_hour": 8, "status": "active"}},
+    {"pattern": "LLL---LLL", "event": null},
+    {"pattern": "LLLHLLL", "event": null},
+    {"pattern": "LLLLLLHL", "event": {"start_hour": 1, "confirmed_hour": 6, "status": "active"}},
+    {"pattern": "LLLLLLHH", "event": {"start_hour": 1, "confirmed_hour": 6, "status": "ended", "end_hour": 7, "end_confirmed_hour": 8}},
+    {"pattern": "LLLLLLH-H", "event": {"start_hour": 1, "confirmed_hour": 6, "status": "active"}},
+    {"pattern": "LLLLLL---", "event": {"start_hour": 1, "confirmed_hour": 6, "status": "end_unknown"}}
+  ]
+}
